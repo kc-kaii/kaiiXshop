@@ -8,10 +8,13 @@
     "dev": "node dev-server.js"
   },
   "dependencies": {
-    "@vercel/blob": "^2.9.0"
+    "@vercel/blob": "^2.9.0",
+    "redis": "^6.4.0"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  }
 }
