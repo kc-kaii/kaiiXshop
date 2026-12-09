@@ -279,8 +279,8 @@ function openModal(id) {
   } else {
     const gate = !!L.youtube, ok = localStorage.getItem("sub_ok") === "1" || !gate;
     action = `<span class="big-price free-t">Gratis</span>
-      ${gate ? '<div class="gate">Subscribe channel dulu untuk membuka link download.</div>' : ""}
-      <div class="cta">${gate ? `<a class="btn" target="_blank" rel="noopener" href="${esc(L.youtube)}">▶ Subscribe</a><button class="btn" id="subDone">${ok ? "✓ Sudah Subscribe" : "Saya sudah subscribe"}</button>` : ""}
+      ${gate ? `<div class="gate" id="subGate">${ok ? "✓ Terima kasih sudah subscribe!" : "Klik Subscribe, buka channel YouTube kami, lalu kembali ke sini — tombol download akan muncul otomatis."}</div>` : ""}
+      <div class="cta">${gate ? `<a class="btn" id="subBtn" target="_blank" rel="noopener" href="${esc(L.youtube)}">${ok ? "✓ Sudah Subscribe" : "▶ Subscribe"}</a>` : ""}
       ${p.download ? `<a class="btn ok" id="dl" href="${esc(p.download)}" target="_blank" rel="noopener" ${ok ? "" : 'style="display:none"'}>⬇ Download</a>` : '<span class="note">File belum tersedia.</span>'}</div>`;
   }
   $("#sheet").innerHTML = `<button class="x" aria-label="Tutup">✕</button><div class="cover" ${cover(p)}>${coverInner(p)}</div>
@@ -289,9 +289,19 @@ function openModal(id) {
     ${p.features?.length ? `<ul>${p.features.map(f => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}${action}</div>`;
   $("#modal").classList.add("open");
   const pb = $("#payBtn"); if (pb) pb.onclick = () => startPay(p);
-  const sd = $("#subDone");
-  if (sd) sd.onclick = () => { localStorage.setItem("sub_ok", "1"); sd.textContent = "✓ Sudah Subscribe"; const d = $("#dl"); if (d) d.style.display = "inline-flex"; toast("Link download terbuka!"); };
+  const sb = $("#subBtn");
+  if (sb) sb.addEventListener("click", () => { if (localStorage.getItem("sub_ok") !== "1") subAway = Date.now(); }); // tab YouTube terbuka; tunggu pembeli kembali
 }
+// Setelah klik Subscribe lalu kembali ke tab toko (min. 3 dtk di tab lain) → buka tombol download.
+let subAway = 0;
+function subReturn() {
+  if (!subAway || document.visibilityState === "hidden" || !$("#subBtn")) return;
+  const away = Date.now() - subAway; if (away < 3000) return; // belum sempat pergi
+  subAway = 0; localStorage.setItem("sub_ok", "1");
+  $("#subBtn").textContent = "✓ Sudah Subscribe"; const g = $("#subGate"); if (g) g.textContent = "✓ Terima kasih sudah subscribe!";
+  const d = $("#dl"); if (d) d.style.display = "inline-flex"; toast("Link download terbuka!");
+}
+document.addEventListener("visibilitychange", subReturn); window.addEventListener("focus", subReturn);
 function closeModal() { $("#modal").classList.remove("open"); clearInterval(pollTimer); }
 
 async function startPay(p) {
