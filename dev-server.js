@@ -5,7 +5,7 @@ const fs = require("fs");
 const path = require("path");
 try { for (const l of fs.readFileSync(path.join(__dirname, ".env"), "utf8").split(/\r?\n/)) { const m = l.match(/^\s*([A-Z_]+)\s*=\s*(.*)\s*$/); if (m && !(m[1] in process.env)) process.env[m[1]] = m[2].replace(/^["']|["']$/g, ""); } } catch {}
 process.on("unhandledRejection", e => console.error("unhandledRejection:", e));
-const handler = require("./api/[...path].js");
+const handler = require("./api/index.js");
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png" };
 http.createServer((req, res) => {
   let p = new URL(req.url, "http://x").pathname;
