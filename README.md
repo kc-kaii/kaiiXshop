@@ -58,5 +58,5 @@ Isi `.env` dari `.env.example`. Tanpa Redis, data disimpan di `.devdata.json` (h
 
 ## Struktur
 - `public/` — halaman toko (`index.html`), admin (`admin.html`), bundel klien Blob (`blob-client.js`, hasil `npm run build`)
-- `api/[...path].js` — seluruh endpoint API
+- `api/index.js` — seluruh endpoint API
 - `lib/store.js` — akses Redis · `seed/products.json` — produk contoh pertama kali

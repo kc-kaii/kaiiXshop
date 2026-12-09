@@ -4,6 +4,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "public",
   "functions": { "api/**/*.js": { "maxDuration": 60 } },
+  "rewrites": [{ "source": "/api/:path*", "destination": "/api" }],
   "headers": [
     { "source": "/admin", "headers": [{ "key": "Cache-Control", "value": "no-store" }, { "key": "X-Robots-Tag", "value": "noindex, nofollow" }] }
   ]
