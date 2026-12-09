@@ -169,7 +169,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between}
   <div class="stats">
     <div class="stat"><b id="sTotal">0</b><span>Produk di katalog</span></div>
     <div class="stat"><b id="sCats">0</b><span>Kategori</span></div>
-    <div class="stat"><b>QRIS</b><span>Bayar otomatis, file langsung terbuka</span></div>
+    <div class="stat"><b>QRIS</b><span>Bayar QRIS, file terbuka setelah dikonfirmasi</span></div>
     <div class="stat"><b id="sFree">0</b><span>Produk gratis</span></div>
   </div>
 
@@ -275,7 +275,7 @@ function openModal(id) {
       <label style="font-size:13px;font-weight:600">Username Discord kamu</label>
       <input class="inp" id="dcName" placeholder="contoh: budi123" maxlength="40" value="${esc(localStorage.getItem("dc_name") || "")}">
       <div class="cta"><button class="btn pri lg" id="payBtn">Bayar dengan QRIS</button>${L.discord ? `<a class="btn lg" target="_blank" rel="noopener" href="${esc(L.discord)}">Beli manual via Discord</a>` : ""}</div>
-      <p class="note">QRIS otomatis — GoPay, OVO, Dana, ShopeePay, atau m-banking. Download terbuka otomatis setelah lunas.</p></div>`;
+      <p class="note">Scan QRIS dengan e-wallet / m-banking apa pun. Download terbuka setelah pembayaranmu dikonfirmasi admin.</p></div>`;
   } else {
     const gate = !!L.youtube, ok = localStorage.getItem("sub_ok") === "1" || !gate;
     action = `<span class="big-price free-t">Gratis</span>
@@ -303,9 +303,10 @@ async function startPay(p) {
     const r = await fetch("/api/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ productId: p.id, discord: dc }) });
     const d = await r.json(); if (!r.ok) throw new Error(d.error || "Gagal");
     $("#payBox").innerHTML = `<div style="text-align:center">
-      <img class="qr" src="${esc(d.qrUrl)}" alt="QRIS">
-      <p style="font-weight:800;font-size:20px;margin-top:10px">${rp(d.amount)}</p>
-      <p id="payState" class="note" style="font-size:14px">Scan dengan e-wallet / m-banking. Berlaku ${d.expiresInMin} menit.<br>⏳ Menunggu pembayaran…</p><div id="payDone"></div></div>`;
+      <img class="qr" src="${esc(d.qr)}" alt="QRIS">
+      <p style="font-weight:800;font-size:22px;margin-top:10px">${rp(d.amount)}</p>
+      <p class="note" style="font-size:13px">Harga ${rp(d.base)} + kode unik ${d.code}. Bayar <b>tepat</b> sesuai nominal ini agar pembayaranmu dikenali.</p>
+      <p id="payState" class="note" style="font-size:14px">Scan dengan e-wallet / m-banking. Berlaku ${d.expiresInMin} menit.<br>⏳ Menunggu pembayaran dikonfirmasi admin… Halaman ini otomatis berubah setelah lunas, jangan ditutup.</p><div id="payDone"></div></div>`;
     clearInterval(pollTimer); pollTimer = setInterval(() => poll(d.orderId, d.token), 3000);
   } catch (e) { btn.disabled = false; btn.textContent = "Bayar dengan QRIS"; toast(e.message); }
 }
@@ -316,7 +317,7 @@ async function poll(id, t) {
     if (d.status === "paid") {
       clearInterval(pollTimer); $("#payState").textContent = "✅ Pembayaran berhasil!";
       $("#payDone").innerHTML = `<a class="btn ok lg" href="${esc(d.download)}" style="margin-top:12px">⬇ Download ${esc(d.product)}</a><p class="note">Simpan link ini. Butuh bantuan? Kirim ID order <b>${esc(id)}</b> di Discord.</p>`;
-    } else if (d.status === "failed") { clearInterval(pollTimer); $("#payState").textContent = "❌ Pembayaran kedaluwarsa / gagal. Tutup lalu coba lagi."; }
+    } else if (d.status === "expired" || d.status === "failed") { clearInterval(pollTimer); $("#payState").textContent = "⌛ QRIS kedaluwarsa. Kalau kamu sudah bayar, kirim bukti + ID order " + id + " di Discord. Kalau belum, tutup lalu coba lagi."; }
   } catch {}
 }
 

@@ -157,8 +157,16 @@ tr:last-child td{border-bottom:0}
 
     <!-- PESANAN -->
     <section id="t-orders" class="hide">
-      <h2>Pesanan</h2><p class="sub">200 pesanan QRIS terakhir.</p>
-      <div class="card" style="padding:6px 10px"><table><thead><tr><th>Waktu</th><th>ID</th><th>Produk</th><th>Discord</th><th>Total</th><th>Status</th></tr></thead><tbody id="orderRows"></tbody></table></div>
+      <h2>Pesanan</h2><p class="sub">200 pesanan terakhir. Saat uang masuk di GoPay Merchant, cocokkan <b>nominal</b> (ada kode unik di belakang) lalu klik <b>Konfirmasi lunas</b> — file langsung terkirim ke pembeli.</p>
+      <div class="card">
+        <h3 style="margin-bottom:6px">QRIS toko (GoPay Merchant)</h3>
+        <p class="sub" id="qrisState" style="margin-bottom:10px"></p>
+        <label>Isi QRIS statis (teks hasil baca QR)</label>
+        <textarea id="qrisText" rows="3" placeholder="00020101021126…6304XXXX" spellcheck="false"></textarea>
+        <p class="sub" style="margin-top:8px">Cara dapat teksnya: buka QRIS statis dari aplikasi GoPay Merchant (menu QRIS → unduh/tampilkan), lalu baca QR-nya dengan pemindai QR apa pun (mis. kamera HP atau situs pembaca QR) dan salin teksnya ke sini. Kosongkan lalu simpan untuk menonaktifkan pembayaran.</p>
+        <div style="margin-top:10px"><button class="btn p" id="qrisSave">Simpan QRIS</button></div>
+      </div>
+      <div class="card" style="padding:6px 10px"><table><thead><tr><th>Waktu</th><th>ID</th><th>Produk</th><th>Discord</th><th>Bayar</th><th>Status</th><th></th></tr></thead><tbody id="orderRows"></tbody></table></div>
     </section>
   </main>
 </div>
@@ -259,7 +267,7 @@ async function boot() {
   if (!d.infra.db) warns.push("Database belum terhubung. Vercel → Storage → tambahkan <b>Upstash Redis</b> ke project ini, lalu Redeploy.");
   if (!d.infra.blob) warns.push("Penyimpanan file belum terhubung. Vercel → Storage → buat <b>Blob (Private)</b> dan centang read-write token, lalu Redeploy. Upload belum berfungsi.");
   if (d.infra.devFallback) warns.push("Mode dev lokal: data disimpan di .devdata.json (bukan untuk produksi).");
-  if (!d.midtrans.configured) warns.push("MIDTRANS_SERVER_KEY belum diisi di Environment Variables — pembayaran QRIS belum aktif.");
+  if (!d.pay.configured) warns.push("QRIS toko belum diisi. Buka tab <b>Pesanan</b> → isi QRIS GoPay Merchant-mu agar pembeli bisa membayar.");
   $("#warn").innerHTML = warns.map(w => `<div class="card" style="border-color:#6b5a1f;color:#f5c94a;padding:14px 18px">⚠ ${w}</div>`).join("");
   window.LIMITS = d.limits; window.INFRA = d.infra;
   renderProducts(); fillSettings();
@@ -385,12 +393,26 @@ document.querySelectorAll("[data-save]").forEach(b => b.onclick = async () => {
 });
 
 // ---------- pesanan ----------
+const ORDER_MS = 30 * 60e3;
 async function loadOrders() {
-  const list = await api("GET", "/api/admin/orders");
-  $("#orderRows").innerHTML = list.length ? list.map(o => `<tr><td>${new Date(o.createdAt).toLocaleString("id-ID")}</td><td style="font-size:12px">${esc(o.orderId)}</td><td>${esc(o.product)}</td><td>${esc(o.discord)}</td><td>${rp(o.price)}</td>
-    <td><span class="tag ${o.status === "paid" ? "ok" : o.status === "failed" ? "bad" : ""}">${o.status === "paid" ? "Lunas" : o.status === "failed" ? "Gagal/Expired" : "Menunggu"}</span></td></tr>`).join("")
-    : `<tr><td colspan="6" class="empty">Belum ada pesanan.</td></tr>`;
+  const [list, pay] = await Promise.all([api("GET", "/api/admin/orders"), api("GET", "/api/admin/pay")]);
+  $("#qrisState").innerHTML = pay.configured ? (pay.valid ? `✅ Aktif — merchant terbaca: <b>${esc(pay.name || "-")}</b> ${esc(pay.city)}. Pastikan nama ini cocok dengan toko GoPay Merchant-mu.` : "⚠ QRIS tersimpan tapi tidak valid, isi ulang.") : "⚠ Belum diisi — pembeli belum bisa membayar.";
+  $("#orderRows").innerHTML = list.length ? list.map(o => {
+    const late = o.status === "pending" && Date.now() - o.createdAt > ORDER_MS;
+    const st = o.status === "paid" ? ["ok", "Lunas"] : late ? ["bad", "Kedaluwarsa"] : ["", "Menunggu"];
+    return `<tr><td>${new Date(o.createdAt).toLocaleString("id-ID")}</td><td style="font-size:12px">${esc(o.orderId)}</td><td>${esc(o.product)}</td><td>${esc(o.discord)}</td><td><b>${rp(o.amount || o.price)}</b></td>
+    <td><span class="tag ${st[0]}">${st[1]}</span></td><td>${o.status === "paid" ? "" : `<button class="btn p" data-confirm="${esc(o.orderId)}">Konfirmasi lunas</button>`}</td></tr>`;
+  }).join("") : `<tr><td colspan="7" class="empty">Belum ada pesanan.</td></tr>`;
 }
+$("#qrisSave").onclick = async () => {
+  try { const r = await api("PUT", "/api/admin/pay", { qris: $("#qrisText").value }); $("#qrisText").value = ""; toast(r.configured ? "QRIS disimpan" : "QRIS dinonaktifkan"); loadOrders(); } catch (e) { toast(e.message); }
+};
+$("#orderRows").onclick = async e => {
+  const b = e.target.closest("[data-confirm]"); if (!b) return;
+  if (!confirm("Pastikan uang sudah masuk di GoPay Merchant dengan nominal yang sama. Konfirmasi lunas dan kirim file ke pembeli?")) return;
+  b.disabled = true;
+  try { await api("POST", `/api/admin/orders/${encodeURIComponent(b.dataset.confirm)}/confirm`); toast("Pesanan dikonfirmasi"); loadOrders(); } catch (er) { toast(er.message); b.disabled = false; }
+};
 boot();
 </script>
 </body>

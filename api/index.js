@@ -4,9 +4,8 @@ const crypto = require("crypto");
 const { Readable } = require("stream");
 const store = require("../lib/store");
 
-const SERVER_KEY = process.env.MIDTRANS_SERVER_KEY || "";
-const IS_PROD = process.env.MIDTRANS_PRODUCTION === "true";
-const MT = IS_PROD ? "https://api.midtrans.com" : "https://api.sandbox.midtrans.com";
+const qris = require("../lib/qris");
+const ORDER_MIN = 30;       // masa berlaku QRIS per pesanan (menit)
 const DISCORD_WEBHOOK = process.env.DISCORD_WEBHOOK_URL || "";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
 const MAX_FILE_MB = Number(process.env.MAX_FILE_MB || 200);
@@ -41,21 +40,18 @@ const IMG_MIME = { png: "image/png", jpg: "image/jpeg", webp: "image/webp", gif:
 const urlOrEmpty = v => { v = str(v, 300); if (!v) return ""; if (!/^https?:\/\/[^\s]+$/i.test(v)) throw fail("Link harus diawali http:// atau https://"); return v; };
 const ip = req => (req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "x").toString().split(",")[0].trim();
 
-const mtAuth = "Basic " + Buffer.from(SERVER_KEY + ":").toString("base64");
-const mt = async (method, url, data) => {
-  const r = await fetch(MT + url, { method, headers: { Accept: "application/json", "Content-Type": "application/json", Authorization: mtAuth }, body: data ? JSON.stringify(data) : undefined });
-  return r.json();
-};
 async function notifyDiscord(text) {
   if (!DISCORD_WEBHOOK) return;
   try { await fetch(DISCORD_WEBHOOK, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: text }) }); } catch {}
 }
-function applyStatus(order, st) {
-  const ts = st.transaction_status;
-  if (ts === "settlement" || ts === "capture") { if (order.status !== "paid") { order.status = "paid"; order.paidAt = Date.now(); return true; } }
-  else if (["expire", "cancel", "deny", "failure"].includes(ts)) order.status = "failed";
-  return false;
+async function markPaid(o, via) {
+  if (o.status === "paid") return false;
+  o.status = "paid"; o.paidAt = Date.now(); o.via = via;
+  await store.setJSON("order:" + o.orderId, o);
+  await notifyDiscord(`✅ **${o.orderId}** LUNAS (${via}) — ${o.product} — \`${o.discord}\` — Rp ${o.amount.toLocaleString("id-ID")}`);
+  return true;
 }
+const getPay = async () => { const c = await store.getJSON("paycfg", {}); return { qris: c.qris || "" }; };
 
 // ---------- sesi admin (cookie bertanda tangan, tanpa memori server) ----------
 const sign = exp => crypto.createHmac("sha256", SECRET).update(String(exp)).digest("hex");
@@ -174,7 +170,8 @@ module.exports = async (req, res) => {
     }
 
     if (M === "POST" && P === "/api/checkout") {
-      if (!SERVER_KEY) return send(res, 500, { error: "Server belum dikonfigurasi (MIDTRANS_SERVER_KEY kosong)." });
+      const cfg = await getPay();
+      if (!cfg.qris) return send(res, 503, { error: "Pembayaran belum diaktifkan admin. Hubungi admin di Discord." });
       const { productId, discord } = await readBody(req);
       const p = (await getProducts()).find(x => x.id === String(productId) && x.type === "paid" && x.published !== false);
       const dc = str(discord, 40);
@@ -182,31 +179,28 @@ module.exports = async (req, res) => {
       if (!p.file) return send(res, 409, { error: "Produk ini belum tersedia." });
       if (dc.length < 2) return send(res, 400, { error: "Isi username Discord kamu." });
       if (await store.hit("rl:co:" + ip(req), 600) > 20) return send(res, 429, { error: "Terlalu banyak permintaan. Coba lagi nanti." });
+      // kode unik 1–999 ditambahkan ke harga supaya tiap pesanan punya nominal berbeda → mudah dicocokkan dengan notifikasi uang masuk
+      let code = 0, amount = 0;
+      for (let i = 0; i < 40 && !code; i++) {
+        const c = 1 + crypto.randomInt(999);
+        if (await store.hit("amt:" + (p.price + c), ORDER_MIN * 60 + 120) === 1) { code = c; amount = p.price + c; }
+      }
+      if (!code) return send(res, 503, { error: "Sedang ramai, coba lagi sebentar." });
+      let dynamic; try { dynamic = qris.withAmount(cfg.qris, amount); } catch (e) { return send(res, 503, { error: "QRIS toko belum valid. Hubungi admin." }); }
+      const svg = await require("qrcode").toString(dynamic, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
       const orderId = "RBX-" + Date.now() + "-" + crypto.randomBytes(3).toString("hex");
-      const r = await mt("POST", "/v2/charge", {
-        payment_type: "qris", qris: { acquirer: "gopay" },
-        transaction_details: { order_id: orderId, gross_amount: p.price },
-        item_details: [{ id: p.id, price: p.price, quantity: 1, name: p.name.slice(0, 50) }],
-        custom_expiry: { expiry_duration: 15, unit: "minute" }
-      });
-      if (!["200", "201"].includes(String(r.status_code))) return send(res, 502, { error: r.status_message || "Gagal membuat QRIS." });
-      const qrUrl = (r.actions || []).find(a => a.name === "generate-qr-code")?.url || "";
       const token = crypto.randomBytes(16).toString("hex");
-      await store.setJSON("order:" + orderId, { orderId, token, productId: p.id, product: p.name, price: p.price, discord: dc, status: "pending", createdAt: Date.now() });
+      await store.setJSON("order:" + orderId, { orderId, token, productId: p.id, product: p.name, price: p.price, code, amount, discord: dc, status: "pending", createdAt: Date.now() });
       await store.pushList("orders", orderId);
-      notifyDiscord(`🕐 Order baru **${orderId}** — ${p.name} (Rp ${p.price.toLocaleString("id-ID")}) dari \`${dc}\` — menunggu pembayaran.`);
-      return send(res, 200, { orderId, token, qrUrl, amount: p.price, expiresInMin: 15 });
+      await notifyDiscord(`🕐 Order baru **${orderId}** — ${p.name} — bayar **Rp ${amount.toLocaleString("id-ID")}** (kode unik ${code}) dari \`${dc}\`. Cek GoPay Merchant, lalu konfirmasi di /admin → Pesanan.`);
+      return send(res, 200, { orderId, token, qr: "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64"), amount, base: p.price, code, expiresInMin: ORDER_MIN });
     }
 
     if (M === "GET" && P.startsWith("/api/order/")) {
       const id = P.split("/").pop(); const o = await store.getJSON("order:" + id, null);
       if (!o || o.token !== url.searchParams.get("t")) return send(res, 404, { error: "Order tidak ditemukan." });
-      if (o.status === "pending" && SERVER_KEY) {
-        const st = await mt("GET", `/v2/${encodeURIComponent(id)}/status`);
-        if (applyStatus(o, st)) { await store.setJSON("order:" + id, o); notifyDiscord(`✅ **${o.orderId}** LUNAS — ${o.product} — \`${o.discord}\``); }
-        else if (o.status !== "pending") await store.setJSON("order:" + id, o);
-      }
-      const out = { status: o.status, product: o.product, amount: o.price };
+      const expired = o.status === "pending" && Date.now() - o.createdAt > ORDER_MIN * 60e3;
+      const out = { status: expired ? "expired" : o.status, product: o.product, amount: o.amount || o.price };
       if (o.status === "paid") out.download = `/api/download/${id}?t=${o.token}`;
       return send(res, 200, out);
     }
@@ -217,18 +211,6 @@ module.exports = async (req, res) => {
       const p = (await getProducts()).find(x => x.id === o.productId);
       if (!p) { res.writeHead(404, { "Content-Type": "text/plain" }); return res.end("Produk sudah dihapus. Hubungi admin di Discord."); }
       return await sendProductFile(res, p, false);
-    }
-
-    if (M === "POST" && P === "/api/midtrans/notify") {
-      const n = await readBody(req);
-      const sig = crypto.createHash("sha512").update(String(n.order_id) + n.status_code + n.gross_amount + SERVER_KEY).digest("hex");
-      if (!SERVER_KEY || sig !== n.signature_key) return send(res, 403, { error: "bad signature" });
-      const o = await store.getJSON("order:" + n.order_id, null);
-      if (!o) return send(res, 404, { error: "unknown order" });
-      const st = await mt("GET", `/v2/${encodeURIComponent(n.order_id)}/status`); // verifikasi ulang ke Midtrans
-      if (applyStatus(o, st)) notifyDiscord(`✅ **${o.orderId}** LUNAS — ${o.product} — \`${o.discord}\``);
-      await store.setJSON("order:" + n.order_id, o);
-      return send(res, 200, { ok: true });
     }
 
     // ===== admin =====
@@ -269,7 +251,7 @@ module.exports = async (req, res) => {
       requireAdmin(req);
       if (P === "/api/admin/data" && M === "GET") return send(res, 200, {
         settings: await getSettings(), products: await getProducts(),
-        midtrans: { configured: !!SERVER_KEY, production: IS_PROD },
+        pay: { configured: !!(await getPay()).qris },
         infra: { db: store.status.redis, blob: BLOB_ON, devFallback: store.status.devFallback },
         limits: { fileMB: MAX_FILE_MB, imageMB: MAX_IMG_MB }
       });
@@ -277,6 +259,23 @@ module.exports = async (req, res) => {
         const ids = await store.readList("orders", 200); const list = [];
         for (const id of ids) { const o = await store.getJSON("order:" + id, null); if (o) { const { token, ...rest } = o; list.push(rest); } }
         return send(res, 200, list);
+      }
+      if (P === "/api/admin/pay" && M === "GET") { // QRIS tidak dikirim balik; hanya status + nama merchant hasil baca
+        const c = await getPay(); const i = c.qris ? qris.inspect(c.qris) : null;
+        return send(res, 200, { configured: !!c.qris, name: i?.name || "", city: i?.city || "", valid: i ? i.ok : false });
+      }
+      if (P === "/api/admin/pay" && M === "PUT") {
+        const { qris: raw } = await readBody(req, 5e3); const v = String(raw || "").trim();
+        if (!v) { await store.setJSON("paycfg", {}); return send(res, 200, { configured: false }); }
+        const i = qris.inspect(v); if (!i.ok) throw fail(i.error);
+        await store.setJSON("paycfg", { qris: v });
+        return send(res, 200, { configured: true, name: i.name, city: i.city, valid: true });
+      }
+      if (P.startsWith("/api/admin/orders/") && P.endsWith("/confirm") && M === "POST") {
+        const id = P.split("/")[4]; const o = await store.getJSON("order:" + id, null);
+        if (!o) throw fail("Pesanan tidak ditemukan.", 404);
+        await markPaid(o, "admin");
+        return send(res, 200, { ok: true, status: o.status });
       }
       if (P === "/api/admin/settings" && M === "PUT") {
         const [n, del] = cleanSettings(await readBody(req), await getSettings());
