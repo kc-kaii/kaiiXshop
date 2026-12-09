@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Toko Roblox</title>
+<meta name="description" content="Marketplace sistem, script, dan asset Roblox siap pakai.">
+<style>
+:root{
+  --bg:#0b0b0e; --surface:#131318; --text:#ececf1; --accent:#8b7cf6; --on-accent:#fff;
+  --border:color-mix(in srgb,var(--text) 11%,transparent);
+  --border2:color-mix(in srgb,var(--text) 20%,transparent);
+  --muted:color-mix(in srgb,var(--text) 58%,var(--bg));
+  --soft:color-mix(in srgb,var(--text) 5%,transparent);
+  --glow:color-mix(in srgb,var(--accent) 18%,transparent);
+  --ok:#3ecf8e;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:"Inter","Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--text);line-height:1.6;-webkit-font-smoothing:antialiased;
+  background-image:linear-gradient(var(--soft) 1px,transparent 1px),linear-gradient(90deg,var(--soft) 1px,transparent 1px);background-size:56px 56px;background-position:-1px -1px}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(900px 420px at 80% -5%,var(--glow),transparent 70%),linear-gradient(transparent 55%,var(--bg) 100%);pointer-events:none}
+a{color:inherit;text-decoration:none}
+button,input{font:inherit;color:inherit}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+.hide{display:none!important}
+
+/* nav */
+nav{position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
+nav .wrap{display:flex;align-items:center;gap:26px;height:60px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.02em}
+.logo{width:30px;height:30px;border-radius:50%;background:var(--accent) center/cover;color:var(--on-accent);display:grid;place-items:center;font-size:13px;font-weight:900;border:1px solid var(--border2);flex:none}
+.links{display:flex;gap:4px}
+.links a{padding:6px 10px;font-size:14px;font-weight:500;color:var(--muted);border-radius:8px;transition:.15s}
+.links a:hover{color:var(--text)}
+.nav-r{margin-left:auto;display:flex;gap:8px}
+@media(max-width:720px){.links{display:none}.nav-r{margin-left:auto}}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:9px 16px;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;
+  background:var(--surface);border:1px solid var(--border2);transition:.15s;white-space:nowrap}
+.btn:hover{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.pri:hover{filter:brightness(1.1);background:var(--accent)}
+.btn.lg{padding:13px 22px;font-size:15px;border-radius:12px}
+.btn.ok{background:var(--ok);border-color:var(--ok);color:#04201a}
+.btn:disabled{opacity:.55;cursor:wait}
+
+/* hero */
+.hero{display:grid;grid-template-columns:1.05fr .95fr;gap:48px;align-items:center;padding:76px 0 56px}
+.tag{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--accent);border:1px solid var(--border2);background:var(--surface);border-radius:999px;padding:5px 14px}
+.tag i{width:6px;height:6px;border-radius:50%;background:var(--accent)}
+h1{font-size:clamp(38px,6vw,64px);line-height:1.04;font-weight:800;letter-spacing:-.035em;margin:22px 0 18px}
+h1 em{font-style:normal;color:var(--accent)}
+.sub{color:var(--muted);font-size:17px;max-width:470px;margin-bottom:28px}
+.cta{display:flex;gap:10px;flex-wrap:wrap}
+.flag{display:block;background:var(--surface);border:1px solid var(--border2);border-radius:22px;padding:10px;cursor:pointer;transition:.2s;box-shadow:0 0 0 1px var(--glow),0 30px 80px -30px var(--glow)}
+.flag:hover{border-color:var(--accent);transform:translateY(-3px)}
+.cover{aspect-ratio:16/9;border-radius:14px;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 22%,var(--surface)),var(--surface)) center/cover;display:grid;place-items:center;font-size:54px;position:relative;overflow:hidden}
+.flag .meta{display:flex;justify-content:space-between;align-items:end;padding:14px 8px 6px;gap:12px}
+.flag small{display:block;font-size:11px;letter-spacing:.14em;color:var(--accent);font-weight:700}
+.flag b{font-size:19px}
+.flag .pr{font-weight:700;font-variant-numeric:tabular-nums}
+@media(max-width:860px){.hero{grid-template-columns:1fr;padding-top:44px}}
+
+/* stats */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:20px;transition:.2s}
+.stat:hover{border-color:var(--border2)}
+.stat b{display:block;font-size:30px;font-weight:700;letter-spacing:-.02em}
+.stat span{font-size:13px;color:var(--muted)}
+@media(max-width:760px){.stats{grid-template-columns:1fr 1fr}}
+
+/* sections */
+section{padding:56px 0 0}
+.eyebrow{font-size:12px;font-weight:700;letter-spacing:.14em;color:var(--accent);text-transform:uppercase}
+.sec-h{font-size:30px;font-weight:800;letter-spacing:-.025em;margin:6px 0 4px}
+.sec-p{color:var(--muted);margin-bottom:22px}
+
+.cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.cat{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px;text-align:left;cursor:pointer;transition:.15s}
+.cat:hover,.cat.on{border-color:var(--accent)}
+.cat.on{background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
+.cat small{color:var(--muted);font-size:12px;display:block}
+.cat b{font-size:15px}
+
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:18px 0}
+.seg{display:inline-flex;background:var(--surface);border:1px solid var(--border);border-radius:11px;padding:3px}
+.seg button{background:none;border:0;padding:7px 16px;border-radius:8px;font-size:14px;font-weight:600;color:var(--muted);cursor:pointer}
+.seg button.on{background:var(--accent);color:var(--on-accent)}
+.search{margin-left:auto;background:var(--surface);border:1px solid var(--border);border-radius:11px;padding:10px 14px;min-width:240px}
+.search:focus{outline:2px solid var(--accent);outline-offset:1px}
+@media(max-width:640px){.search{margin-left:0;width:100%}}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:8px;cursor:pointer;transition:.2s;display:flex;flex-direction:column}
+.card:hover{border-color:var(--accent);transform:translateY(-3px);box-shadow:0 20px 50px -28px var(--accent)}
+.card .cover{font-size:40px;border-radius:12px}
+.badges{position:absolute;top:8px;left:8px;display:flex;gap:5px}
+.b{font-size:10px;font-weight:700;letter-spacing:.08em;border-radius:6px;padding:2px 8px;background:color-mix(in srgb,var(--bg) 78%,transparent);border:1px solid var(--border2);backdrop-filter:blur(6px)}
+.b.free{color:var(--ok)} .b.new{color:var(--accent)}
+.card .body{padding:14px 10px 8px;display:flex;flex-direction:column;gap:5px;flex:1}
+.ck{font-size:11px;letter-spacing:.12em;color:var(--muted);font-weight:600;text-transform:uppercase}
+.card h3{font-size:16px;line-height:1.3}
+.card p{font-size:13px;color:var(--muted);flex:1}
+.foot{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.foot .go{font-size:13px;color:var(--accent);font-weight:600}
+.free-t{color:var(--ok)}
+.empty{text-align:center;padding:48px;border:1px dashed var(--border2);border-radius:16px;color:var(--muted)}
+
+.how{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.how div{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:22px}
+.how .n{font-size:12px;font-weight:700;color:var(--accent);letter-spacing:.1em}
+.how b{display:block;margin:6px 0 4px;font-size:16px}
+.how span{font-size:14px;color:var(--muted)}
+@media(max-width:760px){.how{grid-template-columns:1fr}}
+
+.com{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.com a{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:22px;transition:.15s;display:block}
+.com a:hover{border-color:var(--accent)}
+.com small{color:var(--accent);font-size:11px;letter-spacing:.14em;font-weight:700}
+.com b{display:block;font-size:17px;margin:4px 0}
+.com span{font-size:14px;color:var(--muted)}
+
+footer{margin-top:80px;border-top:1px solid var(--border);padding:28px 0;color:var(--muted);font-size:13px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between}
+
+/* modal */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.7);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
+.modal.open{display:flex}
+.sheet{background:var(--surface);border:1px solid var(--border2);border-radius:22px;max-width:620px;width:100%;max-height:92vh;overflow:auto;padding:10px;position:relative}
+.sheet .cover{border-radius:14px}
+.sheet .in{padding:18px 14px 12px}
+.sheet .x{position:absolute;right:20px;top:20px;width:34px;height:34px;border-radius:50%;border:1px solid var(--border2);background:color-mix(in srgb,var(--bg) 75%,transparent);cursor:pointer;z-index:2}
+.sheet h3{font-size:24px;letter-spacing:-.02em;margin:6px 0}
+.desc{color:var(--muted);font-size:14px;white-space:pre-wrap;margin-bottom:12px}
+.sheet ul{list-style:none;margin:10px 0 18px}
+.sheet li{font-size:14px;margin:5px 0;color:var(--muted)}
+.sheet li::before{content:"✓ ";color:var(--ok);font-weight:900}
+.big-price{font-size:28px;font-weight:800;display:block;margin-bottom:12px;font-variant-numeric:tabular-nums}
+.inp{width:100%;background:var(--bg);border:1px solid var(--border2);border-radius:10px;padding:10px 12px;margin:6px 0 12px}
+.inp:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.note{font-size:12px;color:var(--muted);margin-top:10px}
+.gate{font-size:13px;color:var(--muted);background:var(--soft);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:12px}
+.qr{width:250px;max-width:100%;background:#fff;border-radius:14px;padding:10px}
+
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(100px);background:var(--surface);border:1px solid var(--border2);padding:11px 18px;border-radius:11px;font-weight:600;transition:.25s;z-index:99}
+.toast.show{transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+
+<nav><div class="wrap">
+  <a class="brand" href="#top"><span class="logo" id="logo">R</span><span id="brandName">STORE</span></a>
+  <div class="links"><a href="#catalog" data-go="paid">Premium</a><a href="#catalog" data-go="free">Gratis</a><a href="#how">Cara beli</a><a href="#community">Komunitas</a></div>
+  <div class="nav-r"><a class="btn hide" id="navDonate" target="_blank" rel="noopener">Donasi</a><a class="btn pri hide" id="navDiscord" target="_blank" rel="noopener">Discord</a></div>
+</div></nav>
+
+<main id="top" class="wrap">
+  <div class="hero">
+    <div>
+      <span class="tag"><i></i><span id="tagline"></span></span>
+      <h1><span id="h1a"></span> <em id="h1b"></em></h1>
+      <p class="sub" id="heroSub"></p>
+      <div class="cta"><a class="btn pri lg" href="#catalog">Lihat katalog</a><a class="btn lg" href="#how">Cara beli</a></div>
+    </div>
+    <div id="flagWrap"></div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><b id="sTotal">0</b><span>Produk di katalog</span></div>
+    <div class="stat"><b id="sCats">0</b><span>Kategori</span></div>
+    <div class="stat"><b>QRIS</b><span>Bayar otomatis, file langsung terbuka</span></div>
+    <div class="stat"><b id="sFree">0</b><span>Produk gratis</span></div>
+  </div>
+
+  <section id="categories" class="hide">
+    <div class="eyebrow">Kategori</div><h2 class="sec-h">Cari sesuai kebutuhan.</h2><p class="sec-p">Pilih kategori untuk menyaring katalog.</p>
+    <div class="cats" id="cats"></div>
+  </section>
+
+  <section id="catalog">
+    <div class="eyebrow">Katalog</div><h2 class="sec-h">Semua produk.</h2>
+    <div class="toolbar">
+      <div class="seg" id="seg"><button class="on" data-type="all">Semua</button><button data-type="paid">Premium</button><button data-type="free">Gratis</button></div>
+      <input class="search" id="q" placeholder="Cari produk…">
+    </div>
+    <div class="grid" id="grid"></div>
+    <div class="empty hide" id="empty">Tidak ada produk ditemukan.</div>
+  </section>
+
+  <section id="how">
+    <div class="eyebrow">Cara beli</div><h2 class="sec-h">Tiga langkah, selesai.</h2><p class="sec-p">&nbsp;</p>
+    <div class="how">
+      <div><span class="n">01</span><b>Pilih produk</b><span>Buka detail untuk melihat fitur lengkap.</span></div>
+      <div><span class="n">02</span><b>Bayar QRIS / subscribe</b><span>Scan QRIS dengan GoPay, OVO, Dana, ShopeePay, atau m-banking. Produk gratis cukup subscribe.</span></div>
+      <div><span class="n">03</span><b>Download &amp; pakai</b><span>Link download terbuka otomatis setelah pembayaran lunas.</span></div>
+    </div>
+  </section>
+
+  <section id="community" class="hide">
+    <div class="eyebrow">Komunitas</div><h2 class="sec-h">Gabung dan ikuti update.</h2><p class="sec-p">&nbsp;</p>
+    <div class="com" id="com"></div>
+  </section>
+</main>
+
+<footer><div class="wrap"><div id="footName"></div><div id="footText"></div></div></footer>
+
+<div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const rp = n => "Rp " + Number(n).toLocaleString("id-ID");
+const toast = t => { const e = $("#toast"); e.textContent = t; e.classList.add("show"); setTimeout(() => e.classList.remove("show"), 2200); };
+
+let ST = null, PRODUCTS = [], type = "all", cat = "Semua", query = "", pollTimer = null;
+
+function applyTheme(t) {
+  const r = document.documentElement.style;
+  r.setProperty("--bg", t.bg); r.setProperty("--surface", t.surface); r.setProperty("--text", t.text); r.setProperty("--accent", t.accent);
+  const n = parseInt(t.accent.slice(1), 16), lum = 0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255);
+  r.setProperty("--on-accent", lum > 150 ? "#0a0a0a" : "#ffffff");
+}
+const cover = p => p.cover ? `style="background-image:url('/api/img/${esc(p.cover)}')"` : "";
+const coverInner = p => p.cover ? "" : esc(p.emoji || "📦");
+
+function applySettings() {
+  applyTheme(ST.theme);
+  document.title = `${ST.storeName} · ${ST.tagline || "Roblox"}`;
+  $("#brandName").textContent = ST.storeName.toUpperCase();
+  const lg = $("#logo");
+  if (ST.avatar) { lg.style.backgroundImage = `url('/api/img/${ST.avatar}')`; lg.textContent = ""; } else { lg.style.backgroundImage = ""; lg.textContent = ST.storeName.charAt(0).toUpperCase(); }
+  $("#tagline").textContent = ST.tagline; $("#tagline").parentElement.classList.toggle("hide", !ST.tagline);
+  $("#h1a").textContent = ST.heroTitle; $("#h1b").textContent = ST.heroAccent; $("#heroSub").textContent = ST.heroSub;
+  $("#footName").innerHTML = `<b>${esc(ST.storeName)}</b> © ${new Date().getFullYear()}`; $("#footText").textContent = ST.footer;
+  const L = ST.links;
+  const setLink = (id, url) => { const e = $(id); e.classList.toggle("hide", !url); if (url) e.href = url; };
+  setLink("#navDiscord", L.discord); setLink("#navDonate", L.donate);
+  const items = [["DISCORD", "Server Discord", "Info update, support, dan beli manual.", L.discord], ["YOUTUBE", "Channel YouTube", "Tutorial pemakaian tiap sistem.", L.youtube],
+    ["KOMUNITAS ROBLOX", "Grup Roblox", "Ikuti komunitas untuk perk dan pengumuman.", L.group], ["DONASI", "Dukung kami", "Dukunganmu membuat update terus jalan.", L.donate]].filter(x => x[3]);
+  $("#com").innerHTML = items.map(x => `<a href="${esc(x[3])}" target="_blank" rel="noopener"><small>${x[0]}</small><b>${x[1]}</b><span>${x[2]}</span></a>`).join("");
+  $("#community").classList.toggle("hide", !items.length);
+}
+
+function initProducts() {
+  const cats = [...new Set(PRODUCTS.map(p => p.cat))];
+  $("#sTotal").textContent = PRODUCTS.length; $("#sCats").textContent = cats.length; $("#sFree").textContent = PRODUCTS.filter(p => p.type === "free").length;
+  const f = PRODUCTS.find(p => p.featured) || PRODUCTS.find(p => p.type === "paid") || PRODUCTS[0];
+  $("#flagWrap").innerHTML = f ? `<a class="flag" data-id="${esc(f.id)}"><div class="cover" ${cover(f)}>${coverInner(f)}</div>
+    <div class="meta"><div><small>${f.featured ? "UNGGULAN" : "POPULER"}</small><b>${esc(f.name)}</b></div><span class="pr ${f.type === "free" ? "free-t" : ""}">${f.type === "paid" ? rp(f.price) : "Gratis"}</span></div></a>` : "";
+  renderCats(cats); render();
+}
+function renderCats(cats) {
+  $("#categories").classList.toggle("hide", cats.length < 2);
+  $("#cats").innerHTML = cats.map(c => `<button class="cat ${c === cat ? "on" : ""}" data-cat="${esc(c)}"><b>${esc(c)}</b><small>${PRODUCTS.filter(p => p.cat === c).length} produk</small></button>`).join("");
+}
+function render() {
+  const list = PRODUCTS.filter(p => (type === "all" || p.type === type) && (cat === "Semua" || p.cat === cat) && (p.name + p.short + p.cat).toLowerCase().includes(query.toLowerCase()));
+  $("#grid").innerHTML = list.map(p => `
+    <article class="card" data-id="${esc(p.id)}">
+      <div class="cover" ${cover(p)}><div class="badges"><span class="b ${p.type === "free" ? "free" : ""}">${p.type === "paid" ? "PREMIUM" : "GRATIS"}</span>${p.isNew ? '<span class="b new">NEW</span>' : ""}</div>${coverInner(p)}</div>
+      <div class="body"><span class="ck">${esc(p.cat)}</span><h3>${esc(p.name)}</h3><p>${esc(p.short)}</p>
+        <div class="foot"><span class="${p.type === "free" ? "free-t" : ""}">${p.type === "paid" ? rp(p.price) : "Gratis"}</span><span class="go">Detail →</span></div></div>
+    </article>`).join("");
+  $("#empty").classList.toggle("hide", list.length > 0);
+}
+
+function openModal(id) {
+  const p = PRODUCTS.find(x => x.id === id); if (!p) return;
+  const L = ST.links; let action;
+  if (p.type === "paid") {
+    if (p.available === false) action = `<span class="big-price">${rp(p.price)}</span><div class="gate">Produk ini belum tersedia untuk dibeli. Hubungi kami${L.discord ? " di Discord" : ""}.</div>`;
+    else action = `<span class="big-price">${rp(p.price)}</span><div id="payBox">
+      <label style="font-size:13px;font-weight:600">Username Discord kamu</label>
+      <input class="inp" id="dcName" placeholder="contoh: budi123" maxlength="40" value="${esc(localStorage.getItem("dc_name") || "")}">
+      <div class="cta"><button class="btn pri lg" id="payBtn">Bayar dengan QRIS</button>${L.discord ? `<a class="btn lg" target="_blank" rel="noopener" href="${esc(L.discord)}">Beli manual via Discord</a>` : ""}</div>
+      <p class="note">QRIS otomatis — GoPay, OVO, Dana, ShopeePay, atau m-banking. Download terbuka otomatis setelah lunas.</p></div>`;
+  } else {
+    const gate = !!L.youtube, ok = localStorage.getItem("sub_ok") === "1" || !gate;
+    action = `<span class="big-price free-t">Gratis</span>
+      ${gate ? '<div class="gate">Subscribe channel dulu untuk membuka link download.</div>' : ""}
+      <div class="cta">${gate ? `<a class="btn" target="_blank" rel="noopener" href="${esc(L.youtube)}">▶ Subscribe</a><button class="btn" id="subDone">${ok ? "✓ Sudah Subscribe" : "Saya sudah subscribe"}</button>` : ""}
+      ${p.download ? `<a class="btn ok" id="dl" href="${esc(p.download)}" target="_blank" rel="noopener" ${ok ? "" : 'style="display:none"'}>⬇ Download</a>` : '<span class="note">File belum tersedia.</span>'}</div>`;
+  }
+  $("#sheet").innerHTML = `<button class="x" aria-label="Tutup">✕</button><div class="cover" ${cover(p)}>${coverInner(p)}</div>
+    <div class="in"><span class="ck">${esc(p.cat)}</span><h3>${esc(p.name)}</h3>
+    ${p.description || p.short ? `<p class="desc">${esc(p.description || p.short)}</p>` : ""}
+    ${p.features?.length ? `<ul>${p.features.map(f => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}${action}</div>`;
+  $("#modal").classList.add("open");
+  const pb = $("#payBtn"); if (pb) pb.onclick = () => startPay(p);
+  const sd = $("#subDone");
+  if (sd) sd.onclick = () => { localStorage.setItem("sub_ok", "1"); sd.textContent = "✓ Sudah Subscribe"; const d = $("#dl"); if (d) d.style.display = "inline-flex"; toast("Link download terbuka!"); };
+}
+function closeModal() { $("#modal").classList.remove("open"); clearInterval(pollTimer); }
+
+async function startPay(p) {
+  const dc = $("#dcName").value.trim();
+  if (dc.length < 2) return toast("Isi username Discord dulu");
+  localStorage.setItem("dc_name", dc);
+  const btn = $("#payBtn"); btn.disabled = true; btn.textContent = "Membuat QRIS…";
+  try {
+    const r = await fetch("/api/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ productId: p.id, discord: dc }) });
+    const d = await r.json(); if (!r.ok) throw new Error(d.error || "Gagal");
+    $("#payBox").innerHTML = `<div style="text-align:center">
+      <img class="qr" src="${esc(d.qrUrl)}" alt="QRIS">
+      <p style="font-weight:800;font-size:20px;margin-top:10px">${rp(d.amount)}</p>
+      <p id="payState" class="note" style="font-size:14px">Scan dengan e-wallet / m-banking. Berlaku ${d.expiresInMin} menit.<br>⏳ Menunggu pembayaran…</p><div id="payDone"></div></div>`;
+    clearInterval(pollTimer); pollTimer = setInterval(() => poll(d.orderId, d.token), 3000);
+  } catch (e) { btn.disabled = false; btn.textContent = "Bayar dengan QRIS"; toast(e.message); }
+}
+async function poll(id, t) {
+  if (!$("#payState")) { clearInterval(pollTimer); return; }
+  try {
+    const d = await (await fetch(`/api/order/${encodeURIComponent(id)}?t=${encodeURIComponent(t)}`)).json();
+    if (d.status === "paid") {
+      clearInterval(pollTimer); $("#payState").textContent = "✅ Pembayaran berhasil!";
+      $("#payDone").innerHTML = `<a class="btn ok lg" href="${esc(d.download)}" style="margin-top:12px">⬇ Download ${esc(d.product)}</a><p class="note">Simpan link ini. Butuh bantuan? Kirim ID order <b>${esc(id)}</b> di Discord.</p>`;
+    } else if (d.status === "failed") { clearInterval(pollTimer); $("#payState").textContent = "❌ Pembayaran kedaluwarsa / gagal. Tutup lalu coba lagi."; }
+  } catch {}
+}
+
+document.addEventListener("click", e => {
+  const c = e.target.closest("[data-id]"); if (c) return openModal(c.dataset.id);
+  if (e.target.closest(".x") || e.target === $("#modal")) return closeModal();
+  const t = e.target.closest("[data-type]"); if (t) { type = t.dataset.type; document.querySelectorAll("#seg button").forEach(b => b.classList.toggle("on", b === t)); render(); }
+  const ct = e.target.closest("[data-cat]"); if (ct) {
+    cat = cat === ct.dataset.cat ? "Semua" : ct.dataset.cat; renderCats([...new Set(PRODUCTS.map(p => p.cat))]); render();
+    document.getElementById("catalog").scrollIntoView({ behavior: "smooth" });
+  }
+  const g = e.target.closest("[data-go]"); if (g) { type = g.dataset.go; document.querySelectorAll("#seg button").forEach(b => b.classList.toggle("on", b.dataset.type === type)); render(); }
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+$("#q").addEventListener("input", e => { query = e.target.value; render(); });
+
+Promise.all([fetch("/api/settings").then(r => r.json()), fetch("/api/products").then(r => r.json())])
+  .then(([s, p]) => { ST = s; PRODUCTS = p; applySettings(); initProducts(); })
+  .catch(() => { $("#empty").classList.remove("hide"); $("#empty").textContent = "Gagal memuat data. Jalankan lewat: node server.js"; });
+</script>
+</body>
+</html>
