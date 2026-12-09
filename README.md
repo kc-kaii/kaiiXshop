@@ -1,11 +1,11 @@
 # Toko Roblox — versi Vercel
 
-QRIS GoPay otomatis (Midtrans) · Admin Panel · upload file free & paid · tema warna.
+QRIS GoPay Merchant milik sendiri (kode unik + konfirmasi di admin) · Admin Panel · upload file free & paid · tema warna.
 
 ## ⚠ Baca dulu
 - Paket **Vercel Hobby (gratis) hanya untuk penggunaan non-komersial**. Menjual produk termasuk komersial,
   jadi untuk toko sungguhan pakai paket **Pro**. Cek ketentuan terbaru di vercel.com/pricing.
-- Pembayaran asli butuh akun **Midtrans** yang sudah disetujui. Mulai tes dengan Sandbox.
+- Uang masuk **langsung ke GoPay Merchant-mu**. Website tidak bisa membaca notifikasi GoPay, jadi kamu menekan **Konfirmasi lunas** di admin setelah uang masuk.
 
 ## Cara deploy (±10 menit)
 
@@ -26,17 +26,18 @@ Pastikan keduanya terhubung ke environment **Production**.
 | Nama | Isi |
 |---|---|
 | `ADMIN_PASSWORD` | password login /admin (panjang & unik) — **wajib** |
-| `MIDTRANS_SERVER_KEY` | Server Key dari dashboard Midtrans — **wajib** |
-| `MIDTRANS_PRODUCTION` | `false` (Sandbox) atau `true` (uang asli) |
 | `DISCORD_WEBHOOK_URL` | opsional, notifikasi order ke channel admin |
 | `SESSION_SECRET` | opsional, string acak panjang untuk cookie admin |
 | `MAX_FILE_MB` | opsional, batas upload file (default 200) |
 
 Setelah mengisi / menyambung storage → **Deployments → ⋯ → Redeploy**.
 
-### 4. Midtrans
-- Aktifkan **QRIS** di dashboard Midtrans.
-- Settings → Configuration → **Payment Notification URL**: `https://DOMAIN-KAMU.vercel.app/api/midtrans/notify`
+### 4. QRIS GoPay Merchant
+- Di aplikasi GoPay Merchant ambil **QRIS statis** tokomu, baca QR-nya dengan pemindai QR, salin teksnya (diawali `000201`).
+- Buka `/admin` → tab **Pesanan** → tempel di kotak "QRIS toko" → **Simpan**. Nama merchant yang terbaca tampil untuk dicek.
+- Isi `DISCORD_WEBHOOK_URL` agar tiap order baru masuk ke Discord-mu (berisi nominal + kode unik).
+
+**Alur pembeli:** pilih produk → isi Discord → QRIS muncul dengan nominal `harga + kode unik (1–999)` → bayar → kamu dapat notifikasi uang masuk di GoPay Merchant → di admin → Pesanan klik **Konfirmasi lunas** → halaman pembeli otomatis menampilkan tombol download.
 
 ### 5. Pakai
 Buka `https://DOMAIN-KAMU.vercel.app/admin` → login → isi produk, upload file, atur warna, profil, dan link.
