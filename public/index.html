@@ -114,6 +114,21 @@ section{padding:56px 0 0}
 .how span{font-size:14px;color:var(--muted)}
 @media(max-width:760px){.how{grid-template-columns:1fr}}
 
+/* ulasan bergulir */
+.rv-wrap{overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+.rv-track{display:flex;width:max-content;animation:rvscroll var(--rv-dur,40s) linear infinite}
+.rv-wrap:hover .rv-track{animation-play-state:paused}
+.rv{width:300px;flex:none;margin-right:14px;background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:18px}
+.rv .st{color:#f5c84b;letter-spacing:2px;font-size:15px}
+.rv .st span{opacity:.22}
+.rv p{font-size:14px;margin:8px 0 10px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.rv small{font-size:12px;color:var(--muted)}
+@keyframes rvscroll{to{transform:translateX(-50%)}}
+@media(prefers-reduced-motion:reduce){.rv-track{animation-duration:calc(var(--rv-dur,40s) * 3)}} /* tetap bergulir, tapi pelan */
+.stars{display:flex;gap:4px;margin:8px 0}
+.stars button{background:none;border:0;font-size:30px;cursor:pointer;color:var(--border2);line-height:1;padding:0 2px}
+.stars button.on{color:#f5c84b}
+
 .com{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
 .com a{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:22px;transition:.15s;display:block}
 .com a:hover{border-color:var(--accent)}
@@ -186,6 +201,11 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between}
     </div>
     <div class="grid" id="grid"></div>
     <div class="empty hide" id="empty">Tidak ada produk ditemukan.</div>
+  </section>
+
+  <section id="reviews" class="hide">
+    <div class="eyebrow">Rating pelanggan</div><h2 class="sec-h">Kata pembeli.</h2><p class="sec-p" id="rvSum"></p>
+    <div class="rv-wrap"><div class="rv-track" id="rvTrack"></div></div>
   </section>
 
   <section id="how">
@@ -327,7 +347,46 @@ async function poll(id, t) {
     if (d.status === "paid") {
       clearInterval(pollTimer); $("#payState").textContent = "✅ Pembayaran berhasil!";
       $("#payDone").innerHTML = `<a class="btn ok lg" href="${esc(d.download)}" style="margin-top:12px">⬇ Download ${esc(d.product)}</a><p class="note">Simpan link ini. Butuh bantuan? Kirim ID order <b>${esc(id)}</b> di Discord.</p>`;
+      if (!d.reviewed) $("#payDone").appendChild(ratingForm(id, t));
     } else if (d.status === "expired" || d.status === "failed") { clearInterval(pollTimer); $("#payState").textContent = "⌛ QRIS kedaluwarsa. Kalau kamu sudah bayar, kirim bukti + ID order " + id + " di Discord. Kalau belum, tutup lalu coba lagi."; }
+  } catch {}
+}
+
+// ---------- rating setelah lunas ----------
+function ratingForm(id, t) {
+  const box = document.createElement("div"); box.className = "gate"; box.style.cssText = "margin-top:14px;text-align:left";
+  box.innerHTML = `<b style="color:var(--text)">Beri rating untuk produk ini</b>
+    <div class="stars">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-n="${n}" aria-label="${n} bintang">★</button>`).join("")}</div>
+    <textarea class="inp" rows="2" maxlength="300" placeholder="Ceritakan pengalamanmu (opsional)"></textarea>
+    <button class="btn pri" type="button">Kirim rating</button>`;
+  let n = 0; const stars = [...box.querySelectorAll("[data-n]")];
+  const paint = k => stars.forEach(b => b.classList.toggle("on", +b.dataset.n <= k));
+  stars.forEach(b => { b.onclick = () => { n = +b.dataset.n; paint(n); }; b.onmouseenter = () => paint(+b.dataset.n); b.onmouseleave = () => paint(n); });
+  const send = box.querySelector(".btn");
+  send.onclick = async () => {
+    if (!n) return toast("Pilih bintang dulu");
+    send.disabled = true; send.textContent = "Mengirim…";
+    try {
+      const r = await fetch("/api/review", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId: id, token: t, rating: n, comment: box.querySelector("textarea").value }) });
+      const d = await r.json(); if (!r.ok) throw new Error(d.error || "Gagal");
+      box.innerHTML = `<b style="color:var(--text)">Terima kasih atas ratingnya! ${"★".repeat(n)}</b>`; loadReviews();
+    } catch (e) { toast(e.message); send.disabled = false; send.textContent = "Kirim rating"; }
+  };
+  return box;
+}
+
+// ---------- ulasan bergulir (di atas "Cara beli") ----------
+async function loadReviews() {
+  try {
+    const d = await (await fetch("/api/reviews")).json();
+    if (!d.items?.length) return $("#reviews").classList.add("hide");
+    const card = r => `<div class="rv"><div class="st">${"★".repeat(r.rating)}<span>${"★".repeat(5 - r.rating)}</span></div>${r.comment ? `<p>${esc(r.comment)}</p>` : '<p style="color:var(--muted)">Memberi rating tanpa komentar.</p>'}<small>${esc(r.name)} · ${esc(r.product)}</small></div>`;
+    const k = Math.max(1, Math.ceil(8 / d.items.length)); // ulangi agar lintasan selalu penuh
+    const half = d.items.map(card).join("").repeat(k);
+    const tr = $("#rvTrack"); tr.innerHTML = half + half.replace(/class="rv"/g, 'class="rv" aria-hidden="true"');
+    tr.style.setProperty("--rv-dur", Math.max(20, d.items.length * k * 5) + "s");
+    $("#rvSum").textContent = `★ ${d.avg.toFixed(1)} dari 5 · ${d.count} ulasan`;
+    $("#reviews").classList.remove("hide");
   } catch {}
 }
 
@@ -345,7 +404,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal()
 $("#q").addEventListener("input", e => { query = e.target.value; render(); });
 
 Promise.all([fetch("/api/settings").then(r => r.json()), fetch("/api/products").then(r => r.json())])
-  .then(([s, p]) => { ST = s; PRODUCTS = p; applySettings(); initProducts(); })
+  .then(([s, p]) => { ST = s; PRODUCTS = p; applySettings(); initProducts(); loadReviews(); })
   .catch(() => { $("#empty").classList.remove("hide"); $("#empty").textContent = "Gagal memuat data. Jalankan lewat: node server.js"; });
 </script>
 </body>

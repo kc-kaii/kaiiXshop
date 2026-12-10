@@ -51,6 +51,10 @@ async function markPaid(o, via) {
   await notifyDiscord(`✅ **${o.orderId}** LUNAS (${via}) — ${o.product} — \`${o.discord}\` — Rp ${o.amount.toLocaleString("id-ID")}`);
   return true;
 }
+// ---------- ulasan ----------
+const maskName = s => { s = String(s || "").replace(/^@/, "").trim(); if (!s) return "Pembeli"; if (s.length <= 3) return s[0] + "**"; return s.slice(0, 2) + "*".repeat(Math.min(4, s.length - 3)) + s.slice(-1); };
+const getReviews = () => store.getJSON("reviews", []);
+
 const getPay = async () => { const c = await store.getJSON("paycfg", {}); return { qris: c.qris || "" }; };
 
 // ---------- sesi admin (cookie bertanda tangan, tanpa memori server) ----------
@@ -200,9 +204,34 @@ module.exports = async (req, res) => {
       const id = P.split("/").pop(); const o = await store.getJSON("order:" + id, null);
       if (!o || o.token !== url.searchParams.get("t")) return send(res, 404, { error: "Order tidak ditemukan." });
       const expired = o.status === "pending" && Date.now() - o.createdAt > ORDER_MIN * 60e3;
-      const out = { status: expired ? "expired" : o.status, product: o.product, amount: o.amount || o.price };
+      const out = { status: expired ? "expired" : o.status, product: o.product, amount: o.amount || o.price, reviewed: !!o.reviewed };
       if (o.status === "paid") out.download = `/api/download/${id}?t=${o.token}`;
       return send(res, 200, out);
+    }
+
+    if (M === "GET" && P === "/api/reviews") { // ulasan publik (nama disamarkan)
+      const all = await getReviews();
+      const avg = all.length ? Math.round(all.reduce((a, r) => a + r.rating, 0) / all.length * 10) / 10 : 0;
+      const items = all.slice(0, 30).map(r => ({ name: maskName(r.name), rating: r.rating, comment: r.comment, product: r.product, at: r.at }));
+      return send(res, 200, { count: all.length, avg, items }, { "Cache-Control": "no-cache" });
+    }
+
+    if (M === "POST" && P === "/api/review") { // hanya pesanan lunas, satu ulasan per pesanan
+      const b = await readBody(req, 5e3);
+      const o = await store.getJSON("order:" + str(b.orderId, 60), null);
+      if (!o || o.token !== b.token) return send(res, 404, { error: "Pesanan tidak ditemukan." });
+      if (o.status !== "paid") return send(res, 403, { error: "Rating bisa diberikan setelah pembayaran lunas." });
+      if (o.reviewed) return send(res, 409, { error: "Kamu sudah memberi rating untuk pesanan ini." });
+      const rating = Math.round(Number(b.rating));
+      if (!(rating >= 1 && rating <= 5)) return send(res, 400, { error: "Pilih 1 sampai 5 bintang." });
+      if (await store.hit("rl:rv:" + ip(req), 3600) > 20) return send(res, 429, { error: "Terlalu banyak permintaan. Coba lagi nanti." });
+      const comment = str(b.comment, 300).replace(/\s+/g, " ");
+      const r = { id: crypto.randomBytes(6).toString("hex"), orderId: o.orderId, name: o.discord, product: o.product, productId: o.productId, rating, comment, at: Date.now() };
+      const all = await getReviews(); all.unshift(r);
+      await store.setJSON("reviews", all.slice(0, 300));
+      o.reviewed = true; await store.setJSON("order:" + o.orderId, o);
+      await notifyDiscord(`⭐ Rating ${"★".repeat(rating)}${"☆".repeat(5 - rating)} untuk **${o.product}** dari \`${o.discord}\`${comment ? ` — "${comment}"` : ""}`);
+      return send(res, 200, { ok: true });
     }
 
     if (M === "GET" && P.startsWith("/api/download/")) {
@@ -276,6 +305,12 @@ module.exports = async (req, res) => {
         if (!o) throw fail("Pesanan tidak ditemukan.", 404);
         await markPaid(o, "admin");
         return send(res, 200, { ok: true, status: o.status });
+      }
+      if (P === "/api/admin/reviews" && M === "GET") return send(res, 200, await getReviews());
+      if (P.startsWith("/api/admin/reviews/") && M === "DELETE") {
+        const id = P.split("/").pop(); const all = await getReviews();
+        if (!all.some(r => r.id === id)) throw fail("Ulasan tidak ditemukan.", 404);
+        await store.setJSON("reviews", all.filter(r => r.id !== id)); return send(res, 200, { ok: true });
       }
       if (P === "/api/admin/settings" && M === "PUT") {
         const [n, del] = cleanSettings(await readBody(req), await getSettings());
