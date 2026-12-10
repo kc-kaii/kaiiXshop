@@ -96,6 +96,7 @@ tr:last-child td{border-bottom:0}
       <button data-t="appearance">Tampilan</button>
       <button data-t="links">Profil &amp; Link</button>
       <button data-t="orders">Pesanan</button>
+      <button data-t="reviews">Ulasan</button>
     </div>
     <span class="sp"></span>
     <a href="/" target="_blank">Lihat toko ↗</a>
@@ -167,6 +168,12 @@ tr:last-child td{border-bottom:0}
         <div style="margin-top:10px"><button class="btn p" id="qrisSave">Simpan QRIS</button></div>
       </div>
       <div class="card" style="padding:6px 10px"><table><thead><tr><th>Waktu</th><th>ID</th><th>Produk</th><th>Discord</th><th>Bayar</th><th>Status</th><th></th></tr></thead><tbody id="orderRows"></tbody></table></div>
+    </section>
+
+    <!-- ULASAN -->
+    <section id="t-reviews" class="hide">
+      <h2>Ulasan</h2><p class="sub">Rating dari pembeli yang sudah lunas. Tampil bergulir di halaman toko (nama disamarkan). Hapus ulasan yang tidak pantas.</p>
+      <div class="card" style="padding:6px 10px"><table><thead><tr><th>Waktu</th><th>Rating</th><th>Komentar</th><th>Produk</th><th>Discord</th><th></th></tr></thead><tbody id="reviewRows"></tbody></table></div>
     </section>
   </main>
 </div>
@@ -277,8 +284,9 @@ async function boot() {
 $("#tabs").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
   document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
-  ["products", "appearance", "links", "orders"].forEach(t => $("#t-" + t).classList.toggle("hide", t !== b.dataset.t));
+  ["products", "appearance", "links", "orders", "reviews"].forEach(t => $("#t-" + t).classList.toggle("hide", t !== b.dataset.t));
   if (b.dataset.t === "orders") loadOrders();
+  if (b.dataset.t === "reviews") loadReviews();
 };
 
 // ---------- produk ----------
@@ -404,6 +412,16 @@ async function loadOrders() {
     <td><span class="tag ${st[0]}">${st[1]}</span></td><td>${o.status === "paid" ? "" : `<button class="btn p" data-confirm="${esc(o.orderId)}">Konfirmasi lunas</button>`}</td></tr>`;
   }).join("") : `<tr><td colspan="7" class="empty">Belum ada pesanan.</td></tr>`;
 }
+async function loadReviews() {
+  const list = await api("GET", "/api/admin/reviews");
+  $("#reviewRows").innerHTML = list.length ? list.map(r => `<tr><td>${new Date(r.at).toLocaleString("id-ID")}</td><td style="color:#f5c84b;white-space:nowrap">${"★".repeat(r.rating)}<span style="opacity:.25">${"★".repeat(5 - r.rating)}</span></td>
+    <td>${esc(r.comment || "—")}</td><td>${esc(r.product)}</td><td>${esc(r.name)}</td><td><button class="btn" data-delrv="${esc(r.id)}">Hapus</button></td></tr>`).join("")
+    : `<tr><td colspan="6" class="empty">Belum ada ulasan.</td></tr>`;
+}
+$("#reviewRows").onclick = async e => {
+  const b = e.target.closest("[data-delrv]"); if (!b || !confirm("Hapus ulasan ini dari toko?")) return;
+  try { await api("DELETE", "/api/admin/reviews/" + encodeURIComponent(b.dataset.delrv)); toast("Ulasan dihapus"); loadReviews(); } catch (er) { toast(er.message); }
+};
 $("#qrisSave").onclick = async () => {
   try { const r = await api("PUT", "/api/admin/pay", { qris: $("#qrisText").value }); $("#qrisText").value = ""; toast(r.configured ? "QRIS disimpan" : "QRIS dinonaktifkan"); loadOrders(); } catch (e) { toast(e.message); }
 };
