@@ -34,7 +34,7 @@ h2{font-size:20px;margin-bottom:4px}
 .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
 @media(max-width:700px){.row,.row3{grid-template-columns:1fr}.tabs{margin-left:0;overflow:auto}}
 label{display:block;font-size:12px;font-weight:700;color:var(--m);margin:12px 0 5px;text-transform:uppercase;letter-spacing:.04em}
-input[type=text],input[type=number],input[type=password],input[type=url],select,textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:9px 12px}
+input[type=text],input[type=number],input[type=password],input[type=url],input[type=datetime-local],select,textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:9px 12px}
 textarea{min-height:90px;resize:vertical}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--a);outline-offset:-1px}
 .hint{font-size:12px;color:var(--m);margin-top:4px}
@@ -95,6 +95,7 @@ tr:last-child td{border-bottom:0}
       <button data-t="products" class="on">Produk</button>
       <button data-t="appearance">Tampilan</button>
       <button data-t="links">Profil &amp; Link</button>
+      <button data-t="vouchers">Voucher</button>
       <button data-t="orders">Pesanan</button>
       <button data-t="reviews">Ulasan</button>
     </div>
@@ -156,6 +157,15 @@ tr:last-child td{border-bottom:0}
       <button class="btn p" data-save="settings">Simpan profil &amp; link</button>
     </section>
 
+    <!-- VOUCHER -->
+    <section id="t-vouchers" class="hide">
+      <div style="display:flex;align-items:end;gap:12px;margin-bottom:16px">
+        <div><h2>Voucher</h2><p class="sub" style="margin:0">Kode potongan harga yang diketik pembeli di halaman produk. Berlaku di atas diskon produk; harga akhir minimal Rp 1.000.</p></div>
+        <span class="sp"></span><button class="btn p" id="addVoucher">+ Voucher baru</button>
+      </div>
+      <div class="card" style="padding:6px 10px"><table><thead><tr><th>Kode</th><th>Potongan</th><th>Dipakai</th><th>Syarat</th><th>Status</th><th></th></tr></thead><tbody id="voucherRows"></tbody></table></div>
+    </section>
+
     <!-- PESANAN -->
     <section id="t-orders" class="hide">
       <h2>Pesanan</h2><p class="sub">200 pesanan terakhir. Saat uang masuk di GoPay Merchant, cocokkan <b>nominal</b> (ada kode unik di belakang) lalu klik <b>Konfirmasi lunas</b> — file langsung terkirim ke pembeli.</p>
@@ -186,6 +196,12 @@ tr:last-child td{border-bottom:0}
   <div class="row3"><div id="priceBox"><label>Harga (Rp)</label><input type="number" id="pPrice" min="1000" step="500" placeholder="150000"></div>
     <div><label>Kategori</label><input type="text" id="pCat" maxlength="30" placeholder="Sistem, UI, Script..." list="catList"><datalist id="catList"></datalist></div>
     <div><label>Emoji (cadangan sampul)</label><input type="text" id="pEmoji" maxlength="4" placeholder="📦"></div></div>
+  <div id="discBox">
+    <div class="row3"><div><label>Diskon produk</label><select id="pDiscType"><option value="">Tanpa diskon</option><option value="percent">Persen (%)</option><option value="amount">Potongan (Rp)</option></select></div>
+      <div><label>Nilai diskon</label><input type="number" id="pDiscVal" min="1" step="1" placeholder="20"></div>
+      <div><label>Berakhir (opsional)</label><input type="datetime-local" id="pDiscUntil"></div></div>
+    <div class="hint" id="pDiscHint"></div>
+  </div>
   <label>Deskripsi singkat (tampil di kartu)</label><input type="text" id="pShort" maxlength="160">
   <label>Deskripsi lengkap</label><textarea id="pDesc" maxlength="4000" style="min-height:110px"></textarea>
   <label>Daftar fitur (satu per baris)</label><textarea id="pFeat" placeholder="100 preset animasi&#10;Support mobile"></textarea>
@@ -208,6 +224,22 @@ tr:last-child td{border-bottom:0}
   <div class="chk"><input type="checkbox" id="pNew"><span>Tandai “NEW”</span></div>
   <div class="err" id="pErr"></div>
   <div class="foot"><button class="btn" id="pCancel">Batal</button><button class="btn p" id="pSave">Simpan produk</button></div>
+</div></div>
+
+<!-- FORM VOUCHER -->
+<div class="modal hide" id="vModal"><div class="sheet">
+  <h3 id="vTitle">Voucher baru</h3>
+  <div class="row"><div><label>Kode</label><input type="text" id="vCode" maxlength="20" placeholder="HEMAT10" autocomplete="off" style="text-transform:uppercase"><div class="hint">3–20 karakter: huruf, angka, - atau _</div></div>
+    <div><label>Catatan (internal)</label><input type="text" id="vNote" maxlength="80" placeholder="Promo Desember"></div></div>
+  <div class="row3"><div><label>Jenis potongan</label><select id="vType"><option value="percent">Persen (%)</option><option value="amount">Nominal (Rp)</option></select></div>
+    <div><label>Nilai</label><input type="number" id="vValue" min="1" step="1" placeholder="10"></div>
+    <div><label>Batas pemakaian</label><input type="number" id="vMax" min="0" step="1" placeholder="0 = tanpa batas"></div></div>
+  <div class="row3"><div><label>Minimal belanja (Rp)</label><input type="number" id="vMin" min="0" step="1000" placeholder="0"></div>
+    <div><label>Berakhir (opsional)</label><input type="datetime-local" id="vExp"></div>
+    <div><label>Berlaku untuk</label><select id="vProds" multiple size="4" style="height:auto"></select><div class="hint">Kosongkan = semua produk. Ctrl/Cmd+klik untuk pilih beberapa.</div></div></div>
+  <div class="chk"><input type="checkbox" id="vActive" checked><span>Aktif</span></div>
+  <div class="err" id="vErr"></div>
+  <div class="foot"><button class="btn" id="vCancel">Batal</button><button class="btn p" id="vSave">Simpan voucher</button></div>
 </div></div>
 
 <div class="toast" id="toast"></div>
@@ -284,19 +316,34 @@ async function boot() {
 $("#tabs").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
   document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
-  ["products", "appearance", "links", "orders", "reviews"].forEach(t => $("#t-" + t).classList.toggle("hide", t !== b.dataset.t));
+  ["products", "appearance", "links", "vouchers", "orders", "reviews"].forEach(t => $("#t-" + t).classList.toggle("hide", t !== b.dataset.t));
+  if (b.dataset.t === "vouchers") loadVouchers();
   if (b.dataset.t === "orders") loadOrders();
   if (b.dataset.t === "reviews") loadReviews();
 };
 
 // ---------- produk ----------
+// harga setelah diskon produk (sama dengan hitungan server di lib/pricing.js)
+function effPrice(p) {
+  if (p.type !== "paid" || !p.discountType || !(p.discountValue > 0) || (p.discountUntil && p.discountUntil <= Date.now())) return p.price;
+  const off = Math.min(p.discountType === "percent" ? Math.round(p.price * p.discountValue / 100) : p.discountValue, Math.max(0, p.price - 1000));
+  return p.price - off;
+}
+const toLocalInput = ms => ms ? new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
+const fromLocalInput = v => v ? new Date(v).getTime() : 0;
+function discHint() {
+  const price = Number($("#pPrice").value), t = $("#pDiscType").value, v = Number($("#pDiscVal").value), h = $("#pDiscHint");
+  $("#pDiscVal").disabled = $("#pDiscUntil").disabled = !t;
+  if (!t || !(v > 0) || !(price > 0)) { h.textContent = "Pilih jenis diskon untuk menampilkan harga coret di toko."; return; }
+  h.textContent = "Harga di toko: " + rp(effPrice({ type: "paid", price, discountType: t, discountValue: v })) + (v ? "" : "");
+}
 function renderProducts() {
   $("#prodRows").innerHTML = PRODUCTS.length ? PRODUCTS.map(p => `
     <tr><td><div class="thumb" style="${p.cover ? `background-image:url(/api/img/${esc(p.cover)})` : ""}">${p.cover ? "" : esc(p.emoji || "📦")}</div></td>
     <td><b>${esc(p.name)}</b><br><span style="color:var(--m);font-size:12px">${esc(p.cat)}</span>
       ${p.featured ? ' <span class="tag a">unggulan</span>' : ""}${p.published === false ? ' <span class="tag bad">draft</span>' : ""}</td>
     <td><span class="tag ${p.type === "paid" ? "a" : "ok"}">${p.type === "paid" ? "Premium" : "Gratis"}</span></td>
-    <td>${p.type === "paid" ? rp(p.price) : "—"}</td>
+    <td>${p.type !== "paid" ? "—" : effPrice(p) < p.price ? `<s style="color:var(--m)">${rp(p.price)}</s><br><b>${rp(effPrice(p))}</b> <span class="tag a">diskon</span>` : rp(p.price)}</td>
     <td>${p.file ? `<span class="tag ok">✓ ${esc(p.fileName || "ada")}</span>` : p.link ? '<span class="tag">link</span>' : '<span class="tag bad">belum ada</span>'}</td>
     <td><div class="actions"><button class="btn" data-edit="${esc(p.id)}">Edit</button><button class="btn d" data-del="${esc(p.id)}">Hapus</button></div></td></tr>`).join("")
     : `<tr><td colspan="6" class="empty">Belum ada produk. Klik “+ Produk baru”.</td></tr>`;
@@ -317,12 +364,14 @@ function setPrev(el, name) { el.style.backgroundImage = name ? `url(/api/img/${n
 function typeUI() {
   const paid = $("#pType").value === "paid";
   $("#priceBox").style.opacity = paid ? 1 : .35; $("#pPrice").disabled = !paid;
-  $("#linkBox").classList.toggle("hide", paid);
+  $("#linkBox").classList.toggle("hide", paid); $("#discBox").classList.toggle("hide", !paid); discHint();
 }
+["#pPrice", "#pDiscType", "#pDiscVal"].forEach(s => $(s).addEventListener("input", discHint));
 function openForm(p) {
   ED = { id: p?.id || "", cover: p?.cover || "", file: p?.file || "", fileName: p?.fileName || "" };
   $("#pTitle").textContent = p ? "Edit produk" : "Produk baru"; $("#pErr").textContent = "";
   $("#pName").value = p?.name || ""; $("#pType").value = p?.type || "paid"; $("#pPrice").value = p?.price || "";
+  $("#pDiscType").value = p?.discountType || ""; $("#pDiscVal").value = p?.discountValue || ""; $("#pDiscUntil").value = toLocalInput(p?.discountUntil);
   $("#pCat").value = p?.cat || ""; $("#pEmoji").value = p?.emoji || ""; $("#pShort").value = p?.short || ""; $("#pDesc").value = p?.description || "";
   $("#pFeat").value = (p?.features || []).join("\n"); $("#pLink").value = p?.link || "";
   $("#pPub").checked = p ? p.published !== false : true; $("#pFeatd").checked = !!p?.featured; $("#pNew").checked = !!p?.isNew;
@@ -348,7 +397,7 @@ $("#flFile").onchange = async e => {
 };
 $("#pSave").onclick = async () => {
   $("#pErr").textContent = "";
-  const body = { id: ED.id, name: $("#pName").value, type: $("#pType").value, price: $("#pPrice").value, cat: $("#pCat").value, emoji: $("#pEmoji").value,
+  const body = { id: ED.id, name: $("#pName").value, type: $("#pType").value, price: $("#pPrice").value, discountType: $("#pDiscType").value, discountValue: $("#pDiscVal").value, discountUntil: fromLocalInput($("#pDiscUntil").value), cat: $("#pCat").value, emoji: $("#pEmoji").value,
     short: $("#pShort").value, description: $("#pDesc").value, features: $("#pFeat").value, link: $("#pLink").value,
     cover: ED.cover, file: ED.file, fileName: ED.fileName, published: $("#pPub").checked, featured: $("#pFeatd").checked, isNew: $("#pNew").checked };
   $("#pSave").disabled = true;
@@ -401,6 +450,47 @@ document.querySelectorAll("[data-save]").forEach(b => b.onclick = async () => {
 });
 
 // ---------- pesanan ----------
+// ---------- voucher ----------
+let VOUCHERS = [];
+async function loadVouchers() {
+  VOUCHERS = await api("GET", "/api/admin/vouchers");
+  const now = Date.now();
+  $("#voucherRows").innerHTML = VOUCHERS.length ? VOUCHERS.map(v => {
+    const exp = v.expires && v.expires <= now, full = v.maxUses && v.used >= v.maxUses;
+    const st = !v.active ? ["", "Nonaktif"] : exp ? ["bad", "Kedaluwarsa"] : full ? ["bad", "Habis"] : ["ok", "Aktif"];
+    const cond = [v.minPrice ? "min " + rp(v.minPrice) : "", v.expires ? "s/d " + new Date(v.expires).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }) : "",
+      v.productIds?.length ? v.productIds.map(id => esc(PRODUCTS.find(p => p.id === id)?.name || id)).join(", ") : "semua produk"].filter(Boolean).join(" · ");
+    return `<tr><td><b>${esc(v.code)}</b>${v.note ? `<br><span style="color:var(--m);font-size:12px">${esc(v.note)}</span>` : ""}</td>
+      <td>${v.type === "percent" ? v.value + "%" : rp(v.value)}</td><td>${v.used}${v.maxUses ? " / " + v.maxUses : " / ∞"}</td>
+      <td style="font-size:12px;color:var(--m)">${cond}</td><td><span class="tag ${st[0]}">${st[1]}</span></td>
+      <td><div class="actions"><button class="btn" data-vedit="${esc(v.code)}">Edit</button><button class="btn d" data-vdel="${esc(v.code)}">Hapus</button></div></td></tr>`;
+  }).join("") : `<tr><td colspan="6" class="empty">Belum ada voucher. Klik “+ Voucher baru”.</td></tr>`;
+}
+function openVoucher(v) {
+  $("#vTitle").textContent = v ? "Edit voucher" : "Voucher baru"; $("#vErr").textContent = "";
+  $("#vCode").value = v?.code || ""; $("#vCode").disabled = !!v; // kode tidak diubah; buat baru untuk kode lain
+  $("#vNote").value = v?.note || ""; $("#vType").value = v?.type || "percent"; $("#vValue").value = v?.value || "";
+  $("#vMax").value = v?.maxUses || ""; $("#vMin").value = v?.minPrice || ""; $("#vExp").value = toLocalInput(v?.expires); $("#vActive").checked = v ? v.active !== false : true;
+  $("#vProds").innerHTML = PRODUCTS.filter(p => p.type === "paid").map(p => `<option value="${esc(p.id)}" ${v?.productIds?.includes(p.id) ? "selected" : ""}>${esc(p.name)}</option>`).join("");
+  $("#vModal").classList.remove("hide");
+}
+$("#addVoucher").onclick = () => openVoucher(null);
+$("#vCancel").onclick = () => $("#vModal").classList.add("hide");
+$("#vSave").onclick = async () => {
+  $("#vErr").textContent = ""; $("#vSave").disabled = true;
+  try {
+    await api("POST", "/api/admin/vouchers", { code: $("#vCode").value, note: $("#vNote").value, type: $("#vType").value, value: $("#vValue").value, maxUses: $("#vMax").value,
+      minPrice: $("#vMin").value, expires: fromLocalInput($("#vExp").value), productIds: [...$("#vProds").selectedOptions].map(o => o.value), active: $("#vActive").checked });
+    $("#vModal").classList.add("hide"); toast("Voucher disimpan"); loadVouchers();
+  } catch (er) { $("#vErr").textContent = er.message; }
+  $("#vSave").disabled = false;
+};
+$("#voucherRows").onclick = async e => {
+  const ed = e.target.closest("[data-vedit]"), del = e.target.closest("[data-vdel]");
+  if (ed) openVoucher(VOUCHERS.find(v => v.code === ed.dataset.vedit));
+  if (del && confirm(`Hapus voucher ${del.dataset.vdel}? Pesanan lama tidak terpengaruh.`)) { try { await api("DELETE", "/api/admin/vouchers/" + encodeURIComponent(del.dataset.vdel)); toast("Voucher dihapus"); loadVouchers(); } catch (er) { toast(er.message); } }
+};
+
 const ORDER_MS = 30 * 60e3;
 async function loadOrders() {
   const [list, pay] = await Promise.all([api("GET", "/api/admin/orders"), api("GET", "/api/admin/pay")]);

@@ -151,6 +151,10 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between}
 .sheet ul{list-style:none;margin:10px 0 18px}
 .sheet li{font-size:14px;margin:5px 0;color:var(--muted)}
 .sheet li::before{content:"✓ ";color:var(--ok);font-weight:900}
+.old{text-decoration:line-through;color:var(--muted);font-weight:500;font-size:.62em;margin-right:7px}
+.b.sale{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.vrow{display:flex;gap:8px;align-items:flex-start}.vrow .inp{margin:6px 0 4px;flex:1;text-transform:uppercase}.vrow .btn{margin-top:6px}
+.vmsg{font-size:12px;min-height:18px;margin-bottom:10px;color:var(--muted)}.vmsg.ok{color:var(--ok)}.vmsg.bad{color:#ef5b6b}
 .big-price{font-size:28px;font-weight:800;display:block;margin-bottom:12px;font-variant-numeric:tabular-nums}
 .inp{width:100%;background:var(--bg);border:1px solid var(--border2);border-radius:10px;padding:10px 12px;margin:6px 0 12px}
 .inp:focus{outline:2px solid var(--accent);outline-offset:-1px}
@@ -268,7 +272,7 @@ function initProducts() {
   $("#sTotal").textContent = PRODUCTS.length; $("#sCats").textContent = cats.length; $("#sFree").textContent = PRODUCTS.filter(p => p.type === "free").length;
   const f = PRODUCTS.find(p => p.featured) || PRODUCTS.find(p => p.type === "paid") || PRODUCTS[0];
   $("#flagWrap").innerHTML = f ? `<a class="flag" data-id="${esc(f.id)}"><div class="cover" ${cover(f)}>${coverInner(f)}</div>
-    <div class="meta"><div><small>${f.featured ? "UNGGULAN" : "POPULER"}</small><b>${esc(f.name)}</b></div><span class="pr ${f.type === "free" ? "free-t" : ""}">${f.type === "paid" ? rp(f.price) : "Gratis"}</span></div></a>` : "";
+    <div class="meta"><div><small>${f.featured ? "UNGGULAN" : "POPULER"}</small><b>${esc(f.name)}</b></div><span class="pr ${f.type === "free" ? "free-t" : ""}">${f.type === "paid" ? priceHTML(f.price, f.finalPrice) : "Gratis"}</span></div></a>` : "";
   renderCats(cats); render();
 }
 function renderCats(cats) {
@@ -279,9 +283,9 @@ function render() {
   const list = PRODUCTS.filter(p => (type === "all" || p.type === type) && (cat === "Semua" || p.cat === cat) && (p.name + p.short + p.cat).toLowerCase().includes(query.toLowerCase()));
   $("#grid").innerHTML = list.map(p => `
     <article class="card" data-id="${esc(p.id)}">
-      <div class="cover" ${cover(p)}><div class="badges"><span class="b ${p.type === "free" ? "free" : ""}">${p.type === "paid" ? "PREMIUM" : "GRATIS"}</span>${p.isNew ? '<span class="b new">NEW</span>' : ""}</div>${coverInner(p)}</div>
+      <div class="cover" ${cover(p)}><div class="badges"><span class="b ${p.type === "free" ? "free" : ""}">${p.type === "paid" ? "PREMIUM" : "GRATIS"}</span>${p.isNew ? '<span class="b new">NEW</span>' : ""}${p.saleLabel ? `<span class="b sale">${esc(p.saleLabel)}</span>` : ""}</div>${coverInner(p)}</div>
       <div class="body"><span class="ck">${esc(p.cat)}</span><h3>${esc(p.name)}</h3><p>${esc(p.short)}</p>
-        <div class="foot"><span class="${p.type === "free" ? "free-t" : ""}">${p.type === "paid" ? rp(p.price) : "Gratis"}</span><span class="go">Detail →</span></div></div>
+        <div class="foot"><span class="${p.type === "free" ? "free-t" : ""}">${p.type === "paid" ? priceHTML(p.price, p.finalPrice) : "Gratis"}</span><span class="go">Detail →</span></div></div>
     </article>`).join("");
   $("#empty").classList.toggle("hide", list.length > 0);
 }
@@ -290,10 +294,14 @@ function openModal(id) {
   const p = PRODUCTS.find(x => x.id === id); if (!p) return;
   const L = ST.links; let action;
   if (p.type === "paid") {
-    if (p.available === false) action = `<span class="big-price">${rp(p.price)}</span><div class="gate">Produk ini belum tersedia untuk dibeli. Hubungi kami${L.discord ? " di Discord" : ""}.</div>`;
-    else action = `<span class="big-price">${rp(p.price)}</span><div id="payBox">
+    const saleNote = p.saleLabel ? `<p class="note" style="margin:-6px 0 12px;color:var(--accent)">🏷 Diskon ${esc(p.saleLabel)}${p.saleUntil ? " sampai " + new Date(p.saleUntil).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }) : ""}</p>` : "";
+    if (p.available === false) action = `<span class="big-price">${priceHTML(p.price, p.finalPrice)}</span>${saleNote}<div class="gate">Produk ini belum tersedia untuk dibeli. Hubungi kami${L.discord ? " di Discord" : ""}.</div>`;
+    else action = `<span class="big-price" id="bigPrice">${priceHTML(p.price, p.finalPrice)}</span>${saleNote}<div id="payBox">
       <label style="font-size:13px;font-weight:600">Username Discord kamu</label>
       <input class="inp" id="dcName" placeholder="contoh: budi123" maxlength="40" value="${esc(localStorage.getItem("dc_name") || "")}">
+      <label style="font-size:13px;font-weight:600">Kode voucher <span style="color:var(--muted);font-weight:400">(opsional)</span></label>
+      <div class="vrow"><input class="inp" id="vCode" placeholder="KODE" maxlength="20" autocomplete="off" spellcheck="false"><button class="btn" id="vBtn" type="button">Terapkan</button></div>
+      <p class="vmsg" id="vMsg"></p>
       <div class="cta"><button class="btn pri lg" id="payBtn">Bayar dengan QRIS</button>${L.discord ? `<a class="btn lg" target="_blank" rel="noopener" href="${esc(L.discord)}">Beli manual via Discord</a>` : ""}</div>
       <p class="note">Scan QRIS dengan e-wallet / m-banking apa pun. Download terbuka setelah pembayaranmu dikonfirmasi admin.</p></div>`;
   } else {
@@ -309,6 +317,7 @@ function openModal(id) {
     ${p.features?.length ? `<ul>${p.features.map(f => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}${action}</div>`;
   $("#modal").classList.add("open");
   const pb = $("#payBtn"); if (pb) pb.onclick = () => startPay(p);
+  const vb = $("#vBtn"); if (vb) { vb.onclick = () => applyVoucher(p); $("#vCode").oninput = () => { $("#vMsg").textContent = ""; $("#bigPrice").innerHTML = priceHTML(p.price, p.finalPrice); }; $("#vCode").onkeydown = e => { if (e.key === "Enter") applyVoucher(p); }; }
   const sb = $("#subBtn");
   if (sb) sb.addEventListener("click", () => { if (localStorage.getItem("sub_ok") !== "1") subAway = Date.now(); }); // tab YouTube terbuka; tunggu pembeli kembali
 }
@@ -324,18 +333,34 @@ function subReturn() {
 document.addEventListener("visibilitychange", subReturn); window.addEventListener("focus", subReturn);
 function closeModal() { $("#modal").classList.remove("open"); clearInterval(pollTimer); }
 
+// harga coret bila ada potongan: list = harga normal, final = harga yang dibayar
+const priceHTML = (list, final) => final != null && final < list ? `<span class="old">${rp(list)}</span>${rp(final)}` : rp(list);
+
+async function applyVoucher(p) { // hanya pratinjau; server menghitung ulang saat checkout
+  const code = $("#vCode").value.trim(), msg = $("#vMsg"), btn = $("#vBtn");
+  if (!code) { msg.className = "vmsg bad"; msg.textContent = "Masukkan kode voucher."; return; }
+  btn.disabled = true;
+  try {
+    const r = await fetch("/api/voucher/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ productId: p.id, code }) });
+    const d = await r.json(); if (!r.ok) throw new Error(d.error || "Gagal");
+    msg.className = "vmsg ok"; msg.textContent = `✓ Voucher ${d.code} dipakai: potongan ${rp(d.off)}`;
+    $("#bigPrice").innerHTML = priceHTML(p.price, d.final);
+  } catch (e) { msg.className = "vmsg bad"; msg.textContent = e.message; $("#bigPrice").innerHTML = priceHTML(p.price, p.finalPrice); }
+  btn.disabled = false;
+}
+
 async function startPay(p) {
   const dc = $("#dcName").value.trim();
   if (dc.length < 2) return toast("Isi username Discord dulu");
   localStorage.setItem("dc_name", dc);
   const btn = $("#payBtn"); btn.disabled = true; btn.textContent = "Membuat QRIS…";
   try {
-    const r = await fetch("/api/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ productId: p.id, discord: dc }) });
+    const r = await fetch("/api/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ productId: p.id, discord: dc, voucher: ($("#vCode")?.value || "").trim() }) });
     const d = await r.json(); if (!r.ok) throw new Error(d.error || "Gagal");
     $("#payBox").innerHTML = `<div style="text-align:center">
       <img class="qr" src="${esc(d.qr)}" alt="QRIS">
       <p style="font-weight:800;font-size:22px;margin-top:10px">${rp(d.amount)}</p>
-      <p class="note" style="font-size:13px">Harga ${rp(d.base)} + kode unik ${d.code}. Bayar <b>tepat</b> sesuai nominal ini agar pembayaranmu dikenali.</p>
+      <p class="note" style="font-size:13px">Harga ${rp(d.list)}${d.saleOff ? ` − diskon ${rp(d.saleOff)}` : ""}${d.vOff ? ` − voucher ${esc(d.voucher)} ${rp(d.vOff)}` : ""} + kode unik ${d.code}. Bayar <b>tepat</b> sesuai nominal ini agar pembayaranmu dikenali.</p>
       <p id="payState" class="note" style="font-size:14px">Scan dengan e-wallet / m-banking. Berlaku ${d.expiresInMin} menit.<br>⏳ Menunggu pembayaran dikonfirmasi admin… Halaman ini otomatis berubah setelah lunas, jangan ditutup.</p><div id="payDone"></div></div>`;
     clearInterval(pollTimer); pollTimer = setInterval(() => poll(d.orderId, d.token), 3000);
   } catch (e) { btn.disabled = false; btn.textContent = "Bayar dengan QRIS"; toast(e.message); }

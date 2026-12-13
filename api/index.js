@@ -1,10 +1,11 @@
 // Semua endpoint API toko (satu fungsi serverless Vercel).
-// Data: Redis (lib/store.js) · File & gambar: Vercel Blob (private) · Pembayaran: Midtrans QRIS (GoPay)
+// Data: Redis (lib/store.js) · File & gambar: Vercel Blob (private) · Pembayaran: QRIS statis toko + kode unik
 const crypto = require("crypto");
 const { Readable } = require("stream");
 const store = require("../lib/store");
 
 const qris = require("../lib/qris");
+const pricing = require("../lib/pricing");
 const ORDER_MIN = 30;       // masa berlaku QRIS per pesanan (menit)
 const DISCORD_WEBHOOK = process.env.DISCORD_WEBHOOK_URL || "";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
@@ -46,6 +47,7 @@ async function notifyDiscord(text) {
 }
 async function markPaid(o, via) {
   if (o.status === "paid") return false;
+  if (o.voucherReleased) { await store.add("vuse:" + o.voucher, 1); o.voucherReleased = false; } // dikonfirmasi telat: pakai kembali jatah voucher
   o.status = "paid"; o.paidAt = Date.now(); o.via = via;
   await store.setJSON("order:" + o.orderId, o);
   await notifyDiscord(`✅ **${o.orderId}** LUNAS (${via}) — ${o.product} — \`${o.discord}\` — Rp ${o.amount.toLocaleString("id-ID")}`);
@@ -54,6 +56,35 @@ async function markPaid(o, via) {
 // ---------- ulasan ----------
 const maskName = s => { s = String(s || "").replace(/^@/, "").trim(); if (!s) return "Pembeli"; if (s.length <= 3) return s[0] + "**"; return s.slice(0, 2) + "*".repeat(Math.min(4, s.length - 3)) + s.slice(-1); };
 const getReviews = () => store.getJSON("reviews", []);
+
+// ---------- voucher ----------
+const getVouchers = () => store.getJSON("vouchers", []);
+// harga akhir = harga produk (setelah diskon) − voucher. Mengembalikan { error } bila voucher tidak bisa dipakai.
+async function quote(p, rawCode) {
+  const s = pricing.sale(p); const out = { list: s.list, saleOff: s.off, price: s.price, voucher: "", vOff: 0, vMax: 0, final: s.price };
+  const code = pricing.normCode(rawCode); if (!code) return out;
+  const v = (await getVouchers()).find(x => x.code === code);
+  const c = pricing.checkVoucher(v, p, s.price, v ? await voucherUsed(code) : 0);
+  if (!c.ok) return { ...out, error: c.error };
+  return { ...out, voucher: code, vOff: c.off, vMax: v.maxUses, final: c.final };
+}
+const voucherUsed = code => store.add("vuse:" + code, 0);
+// Pesanan kedaluwarsa yang belum dibayar mengembalikan jatah pemakaian voucher-nya (sekali saja).
+async function releaseVoucher(o) {
+  if (!o.voucher || o.voucherReleased || o.status !== "pending" || Date.now() - o.createdAt <= ORDER_MIN * 60e3) return false;
+  await store.add("vuse:" + o.voucher, -1); o.voucherReleased = true; await store.setJSON("order:" + o.orderId, o); return true;
+}
+function cleanVoucher(b) {
+  const code = pricing.normCode(b.code); if (!pricing.CODE_RE.test(code)) throw fail("Kode 3–20 karakter: huruf A–Z, angka, - atau _.");
+  const type = b.type === "amount" ? "amount" : "percent"; const value = Math.round(Number(b.value));
+  if (type === "percent" && !(value >= 1 && value <= 90)) throw fail("Persen potongan harus 1–90.");
+  if (type === "amount" && !(value >= 1000 && value <= 10000000)) throw fail("Potongan nominal Rp 1.000–10.000.000.");
+  const maxUses = Math.round(Number(b.maxUses) || 0); if (maxUses < 0 || maxUses > 100000) throw fail("Batas pemakaian 0–100.000 (0 = tanpa batas).");
+  const minPrice = Math.round(Number(b.minPrice) || 0); if (minPrice < 0 || minPrice > 100000000) throw fail("Minimal belanja tidak valid.");
+  const expires = Math.round(Number(b.expires) || 0); if (expires < 0) throw fail("Tanggal berakhir tidak valid.");
+  const productIds = (Array.isArray(b.productIds) ? b.productIds : []).map(x => str(x, 40)).filter(Boolean).slice(0, 50);
+  return { code, type, value, maxUses, minPrice, expires, productIds, active: b.active !== false, note: str(b.note, 80) };
+}
 
 const getPay = async () => { const c = await store.getJSON("paycfg", {}); return { qris: c.qris || "" }; };
 
@@ -112,10 +143,18 @@ function cleanProduct(b, old = {}) {
   let price = 0;
   if (type === "paid") { price = Math.round(Number(b.price)); if (!(price >= 1000 && price <= 100000000)) throw fail("Harga minimal Rp 1.000 dan maksimal Rp 100.000.000."); }
   const name = str(b.name, 80); if (!name) throw fail("Nama produk wajib diisi.");
+  // diskon produk (opsional, hanya produk berbayar)
+  let discountType = "", discountValue = 0, discountUntil = 0;
+  if (type === "paid" && (b.discountType === "percent" || b.discountType === "amount") && Number(b.discountValue) > 0) {
+    discountType = b.discountType; discountValue = Math.round(Number(b.discountValue));
+    if (discountType === "percent" && !(discountValue >= 1 && discountValue <= 90)) throw fail("Diskon persen harus 1–90.");
+    if (discountType === "amount" && !(discountValue >= 1 && discountValue <= price - pricing.MIN_PRICE)) throw fail("Potongan nominal harus lebih kecil dari harga (sisa minimal Rp 1.000).");
+    discountUntil = Math.round(Number(b.discountUntil) || 0); if (discountUntil < 0) discountUntil = 0;
+  }
   const features = (Array.isArray(b.features) ? b.features : String(b.features || "").split("\n")).map(x => str(x, 120)).filter(Boolean).slice(0, 30);
   const p = {
     id: old.id || (Date.now().toString(36) + crypto.randomBytes(2).toString("hex")),
-    type, price, name, cat: str(b.cat, 30) || "Umum", short: str(b.short, 160), description: str(b.description, 4000), features,
+    type, price, discountType, discountValue, discountUntil, name, cat: str(b.cat, 30) || "Umum", short: str(b.short, 160), description: str(b.description, 4000), features,
     emoji: str(b.emoji, 4) || "📦",
     cover: IMG_RE.test(b.cover || "") ? b.cover : "",
     file: FILE_RE.test(b.file || "") ? b.file : "",
@@ -133,6 +172,7 @@ const rmBlobs = async list => { if (!list.length || !BLOB_ON) return; try { awai
 
 const publicProduct = p => {
   const { file, fileName, ...pub } = p;
+  if (p.type === "paid") { const s = pricing.sale(p); pub.finalPrice = s.price; pub.saleLabel = s.label; pub.saleUntil = s.until; }
   if (p.type === "free") pub.download = p.file ? `/api/free/${p.id}` : p.link || ""; else pub.available = !!p.file;
   return pub;
 };
@@ -176,33 +216,50 @@ module.exports = async (req, res) => {
     if (M === "POST" && P === "/api/checkout") {
       const cfg = await getPay();
       if (!cfg.qris) return send(res, 503, { error: "Pembayaran belum diaktifkan admin. Hubungi admin di Discord." });
-      const { productId, discord } = await readBody(req);
+      const { productId, discord, voucher } = await readBody(req);
       const p = (await getProducts()).find(x => x.id === String(productId) && x.type === "paid" && x.published !== false);
       const dc = str(discord, 40);
       if (!p) return send(res, 404, { error: "Produk tidak ditemukan." });
       if (!p.file) return send(res, 409, { error: "Produk ini belum tersedia." });
       if (dc.length < 2) return send(res, 400, { error: "Isi username Discord kamu." });
       if (await store.hit("rl:co:" + ip(req), 600) > 20) return send(res, 429, { error: "Terlalu banyak permintaan. Coba lagi nanti." });
+      const q = await quote(p, voucher); // harga dihitung ulang di server (diskon produk + voucher)
+      if (q.error) return send(res, 400, { error: q.error });
       // kode unik 1–999 ditambahkan ke harga supaya tiap pesanan punya nominal berbeda → mudah dicocokkan dengan notifikasi uang masuk
       let code = 0, amount = 0;
       for (let i = 0; i < 40 && !code; i++) {
         const c = 1 + crypto.randomInt(999);
-        if (await store.hit("amt:" + (p.price + c), ORDER_MIN * 60 + 120) === 1) { code = c; amount = p.price + c; }
+        if (await store.hit("amt:" + (q.final + c), ORDER_MIN * 60 + 120) === 1) { code = c; amount = q.final + c; }
       }
       if (!code) return send(res, 503, { error: "Sedang ramai, coba lagi sebentar." });
       let dynamic; try { dynamic = qris.withAmount(cfg.qris, amount); } catch (e) { return send(res, 503, { error: "QRIS toko belum valid. Hubungi admin." }); }
       const svg = await require("qrcode").toString(dynamic, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
       const orderId = "RBX-" + Date.now() + "-" + crypto.randomBytes(3).toString("hex");
       const token = crypto.randomBytes(16).toString("hex");
-      await store.setJSON("order:" + orderId, { orderId, token, productId: p.id, product: p.name, price: p.price, code, amount, discord: dc, status: "pending", createdAt: Date.now() });
+      if (q.voucher) { // jatah voucher diambil secara atomik; bila habis di saat bersamaan, batalkan
+        const n = await store.add("vuse:" + q.voucher, 1);
+        if (q.vMax && n > q.vMax) { await store.add("vuse:" + q.voucher, -1); return send(res, 409, { error: "Voucher sudah habis dipakai." }); }
+      }
+      await store.setJSON("order:" + orderId, { orderId, token, productId: p.id, product: p.name, list: q.list, saleOff: q.saleOff, voucher: q.voucher, vOff: q.vOff, price: q.final, code, amount, discord: dc, status: "pending", createdAt: Date.now() });
       await store.pushList("orders", orderId);
-      await notifyDiscord(`🕐 Order baru **${orderId}** — ${p.name} — bayar **Rp ${amount.toLocaleString("id-ID")}** (kode unik ${code}) dari \`${dc}\`. Cek GoPay Merchant, lalu konfirmasi di /admin → Pesanan.`);
-      return send(res, 200, { orderId, token, qr: "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64"), amount, base: p.price, code, expiresInMin: ORDER_MIN });
+      await notifyDiscord(`🕐 Order baru **${orderId}** — ${p.name} — bayar **Rp ${amount.toLocaleString("id-ID")}** (kode unik ${code}${q.voucher ? `, voucher ${q.voucher} −Rp ${q.vOff.toLocaleString("id-ID")}` : ""}) dari \`${dc}\`. Cek GoPay Merchant, lalu konfirmasi di /admin → Pesanan.`);
+      return send(res, 200, { orderId, token, qr: "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64"), amount, base: q.final, list: q.list, saleOff: q.saleOff, voucher: q.voucher, vOff: q.vOff, code, expiresInMin: ORDER_MIN });
+    }
+
+    if (M === "POST" && P === "/api/voucher/check") { // pratinjau potongan di halaman produk (checkout tetap menghitung ulang)
+      const { productId, code } = await readBody(req, 2e3);
+      if (await store.hit("rl:vc:" + ip(req), 600) > 30) return send(res, 429, { error: "Terlalu banyak percobaan. Coba lagi nanti." });
+      const p = (await getProducts()).find(x => x.id === String(productId) && x.type === "paid" && x.published !== false);
+      if (!p) return send(res, 404, { error: "Produk tidak ditemukan." });
+      if (!pricing.normCode(code)) return send(res, 400, { error: "Masukkan kode voucher." });
+      const q = await quote(p, code); if (q.error) return send(res, 400, { error: q.error });
+      return send(res, 200, { code: q.voucher, off: q.vOff, price: q.price, final: q.final });
     }
 
     if (M === "GET" && P.startsWith("/api/order/")) {
       const id = P.split("/").pop(); const o = await store.getJSON("order:" + id, null);
       if (!o || o.token !== url.searchParams.get("t")) return send(res, 404, { error: "Order tidak ditemukan." });
+      await releaseVoucher(o);
       const expired = o.status === "pending" && Date.now() - o.createdAt > ORDER_MIN * 60e3;
       const out = { status: expired ? "expired" : o.status, product: o.product, amount: o.amount || o.price, reviewed: !!o.reviewed };
       if (o.status === "paid") out.download = `/api/download/${id}?t=${o.token}`;
@@ -286,7 +343,7 @@ module.exports = async (req, res) => {
       });
       if (P === "/api/admin/orders" && M === "GET") {
         const ids = await store.readList("orders", 200); const list = [];
-        for (const id of ids) { const o = await store.getJSON("order:" + id, null); if (o) { const { token, ...rest } = o; list.push(rest); } }
+        for (const id of ids) { const o = await store.getJSON("order:" + id, null); if (o) { await releaseVoucher(o); const { token, ...rest } = o; list.push(rest); } }
         return send(res, 200, list);
       }
       if (P === "/api/admin/pay" && M === "GET") { // QRIS tidak dikirim balik; hanya status + nama merchant hasil baca
@@ -305,6 +362,22 @@ module.exports = async (req, res) => {
         if (!o) throw fail("Pesanan tidak ditemukan.", 404);
         await markPaid(o, "admin");
         return send(res, 200, { ok: true, status: o.status });
+      }
+      if (P === "/api/admin/vouchers" && M === "GET") {
+        const list = await getVouchers(); const out = [];
+        for (const v of list) out.push({ ...v, used: Math.max(0, await voucherUsed(v.code)) });
+        return send(res, 200, out);
+      }
+      if (P === "/api/admin/vouchers" && M === "POST") { // buat baru / ubah (kode sama = ubah; jumlah pemakaian tetap)
+        const v = cleanVoucher(await readBody(req, 5e3)); const list = await getVouchers();
+        const i = list.findIndex(x => x.code === v.code);
+        if (i >= 0) list[i] = { ...v, createdAt: list[i].createdAt }; else { if (list.length >= 200) throw fail("Maksimal 200 voucher."); list.unshift({ ...v, createdAt: Date.now() }); }
+        await store.setJSON("vouchers", list); return send(res, 200, { ok: true, code: v.code });
+      }
+      if (P.startsWith("/api/admin/vouchers/") && M === "DELETE") {
+        const code = pricing.normCode(decodeURIComponent(P.split("/").pop())); const list = await getVouchers();
+        if (!list.some(x => x.code === code)) throw fail("Voucher tidak ditemukan.", 404);
+        await store.setJSON("vouchers", list.filter(x => x.code !== code)); await store.drop("vuse:" + code); return send(res, 200, { ok: true });
       }
       if (P === "/api/admin/reviews" && M === "GET") return send(res, 200, await getReviews());
       if (P.startsWith("/api/admin/reviews/") && M === "DELETE") {
