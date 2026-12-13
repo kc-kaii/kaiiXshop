@@ -61,6 +61,7 @@ async function markPaid(o, via) {
   if (o.voucherReleased) { await store.add("vuse:" + o.voucher, 1); o.voucherReleased = false; } // dikonfirmasi telat: pakai kembali jatah voucher
   o.status = "paid"; o.paidAt = Date.now(); o.via = via;
   await store.setJSON("order:" + o.orderId, o);
+  if (o.kind === "robux") { const rc = await store.getJSON("robux", {}); rc.stock = Math.max(0, (Number(rc.stock) || 0) - o.robux); await store.setJSON("robux", rc); } // stok berkurang saat lunas
   const e = orderEmbed(o, `✅ LUNAS — ${o.product}`, 0x2ecc71); e.content = `Kirim aset ke **${o.discord}** lewat DM. Lisensi: ${o.roblox ? "user " + o.roblox : ""}${o.roblox && o.groupId ? " / " : ""}${o.groupId ? "group " + o.groupId : ""}`;
   await notifyDiscord(e);
   return true;
@@ -78,7 +79,7 @@ const nameKey = s => String(s || "").trim().replace(/^@/, "").toLowerCase().slic
 // full = pencari membuktikan memegang kode pembelian → boleh melihat link download. Pencarian username saja hanya menampilkan daftar.
 function historyView(o, full) {
   const expired = o.status === "pending" && Date.now() - o.createdAt > ORDER_MIN * 60e3;
-  const v = { code: full ? o.pcode : (o.pcode ? o.pcode.slice(0, 9) + "-••••-••••" : "—"), product: o.product, amount: o.amount || o.price, status: expired ? "expired" : o.status, createdAt: o.createdAt, paidAt: o.paidAt || 0, voucher: o.voucher || "" };
+  const v = { code: full ? o.pcode : (o.pcode ? o.pcode.slice(0, 9) + "-••••-••••" : "—"), product: o.product, amount: o.amount || o.price, status: expired ? "expired" : o.status, createdAt: o.createdAt, paidAt: o.paidAt || 0, voucher: o.voucher || "", kind: o.kind || "asset" };
   if (full) { v.roblox = o.roblox || ""; v.groupId = o.groupId || ""; if (o.status === "paid") { v.orderId = o.orderId; v.token = o.token; v.reviewed = !!o.reviewed; } }
   return v;
 }
@@ -113,6 +114,18 @@ function cleanVoucher(b) {
 }
 
 const getPay = async () => { const c = await store.getJSON("paycfg", {}); return { qris: c.qris || "", webhook: c.webhook || "" }; };
+// ---------- Top Up Robux ----------
+const getRobux = async () => { const c = await store.getJSON("robux", {}); const n = (v, d, lo, hi) => Math.min(hi, Math.max(lo, Math.floor(Number(v)) || d));
+  return { enabled: !!c.enabled, price: n(c.price, 132, 1, 10000), stock: n(c.stock, 0, 0, 1e9), min: n(c.min, 10, 1, 1e6), max: n(c.max, 5000, 1, 1e6) }; };
+async function robloxProfile(name) { // users.roblox.com + thumbnails.roblox.com (publik, tanpa login)
+  try {
+    const r = await fetch("https://users.roblox.com/v1/usernames/users", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usernames: [name], excludeBannedUsers: true }), signal: AbortSignal.timeout(6000) });
+    if (!r.ok) throw fail("Roblox sedang tidak bisa dihubungi, coba lagi.", 503);
+    const u = (await r.json()).data?.[0]; if (!u) return null;
+    let avatar = ""; try { const t = await (await fetch(`https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${u.id}&size=150x150&format=Png&isCircular=false`, { signal: AbortSignal.timeout(6000) })).json(); avatar = /^https:\/\/[\w.-]+\.rbxcdn\.com\//.test(t.data?.[0]?.imageUrl || "") ? t.data[0].imageUrl : ""; } catch {}
+    return { id: u.id, name: u.name, displayName: u.displayName, avatar };
+  } catch (e) { if (e.status) throw e; throw fail("Roblox sedang tidak bisa dihubungi, coba lagi.", 503); }
+}
 // lisensi: pembeli wajib mengisi username Roblox ATAU ID group (boleh keduanya)
 function cleanLicense(b) {
   let roblox = str(b.roblox, 40).replace(/^@/, ""), groupId = str(b.groupId, 200).replace(/\s+/g, "");
@@ -288,6 +301,46 @@ module.exports = async (req, res) => {
       return send(res, 200, { orderId, pcode, token, qr: "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64"), amount, base: q.final, list: q.list, saleOff: q.saleOff, voucher: q.voucher, vOff: q.vOff, code, expiresInMin: ORDER_MIN });
     }
 
+    // ===== Top Up Robux (stok & harga diisi admin; Robux dikirim manual oleh admin) =====
+    if (M === "GET" && P === "/api/robux") { const r = await getRobux(); return send(res, 200, { enabled: r.enabled, price: r.price, stock: r.stock, min: r.min, max: Math.min(r.max, r.stock) }, { "Cache-Control": "no-cache" }); }
+    if (M === "GET" && P === "/api/roblox/user") { // cek profil Roblox otomatis (data publik)
+      if (await store.hit("rl:ru:" + ip(req), 600) > 60) return send(res, 429, { error: "Terlalu banyak pengecekan. Coba lagi nanti." });
+      const u = str(url.searchParams.get("username"), 40);
+      if (!/^[A-Za-z0-9_]{3,20}$/.test(u)) return send(res, 400, { error: "Username Roblox tidak valid." });
+      const prof = await robloxProfile(u); if (!prof) return send(res, 404, { error: "Username tidak ditemukan." });
+      return send(res, 200, prof);
+    }
+    if (M === "POST" && P === "/api/robux/checkout") {
+      const cfg = await getPay(), rx = await getRobux();
+      if (!cfg.qris) return send(res, 503, { error: "Pembayaran belum diaktifkan admin. Hubungi admin di Discord." });
+      if (!rx.enabled) return send(res, 503, { error: "Top up Robux sedang tutup." });
+      const b = await readBody(req, 3e3);
+      const amountR = Math.floor(Number(b.amount)), wa = String(b.whatsapp || "").replace(/[^\d+]/g, "");
+      const age = b.age === "18+" ? "18+" : b.age === "under18" ? "Di bawah 18" : "";
+      if (!/^[A-Za-z0-9_]{3,20}$/.test(str(b.username, 40))) return send(res, 400, { error: "Username Roblox tidak valid." });
+      if (!(amountR >= rx.min && amountR <= rx.max)) return send(res, 400, { error: `Jumlah Robux ${rx.min}–${rx.max}.` });
+      if (amountR > rx.stock) return send(res, 409, { error: "Stok Robux tidak cukup." });
+      if (!/^(?:\+?62|0)8\d{7,12}$/.test(wa)) return send(res, 400, { error: "Nomor WhatsApp tidak valid (contoh 08123456789)." });
+      if (!age) return send(res, 400, { error: "Pilih umur akun Roblox." });
+      if (await store.hit("rl:rc:" + ip(req), 600) > 20) return send(res, 429, { error: "Terlalu banyak permintaan. Coba lagi nanti." });
+      const prof = await robloxProfile(str(b.username, 40)); if (!prof) return send(res, 404, { error: "Username Roblox tidak ditemukan." });
+      const base = amountR * rx.price;
+      let code = 0, amount = 0;
+      for (let i = 0; i < 40 && !code; i++) { const c = 1 + crypto.randomInt(999); if (await store.hit("amt:" + (base + c), ORDER_MIN * 60 + 120) === 1) { code = c; amount = base + c; } }
+      if (!code) return send(res, 503, { error: "Sedang ramai, coba lagi sebentar." });
+      let dynamic; try { dynamic = qris.withAmount(cfg.qris, amount); } catch { return send(res, 503, { error: "QRIS toko belum valid. Hubungi admin." }); }
+      const svg = await require("qrcode").toString(dynamic, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
+      const orderId = "RBX-" + Date.now() + "-" + crypto.randomBytes(3).toString("hex"), token = crypto.randomBytes(16).toString("hex");
+      let pcode = ""; for (let i = 0; i < 8 && !pcode; i++) { const c = newPcode(); if (!(await store.getJSON("ocode:" + pcodeKey(c), null))) pcode = c; }
+      if (!pcode) throw fail("Gagal membuat kode pembelian, coba lagi.", 503);
+      await store.setJSON("ocode:" + pcodeKey(pcode), orderId); await store.pushList("ou:" + nameKey(prof.name), orderId);
+      const o = { orderId, token, pcode, kind: "robux", robloxId: prof.id, roblox: prof.name, groupId: "", robux: amountR, age, whatsapp: wa, productId: "robux", product: `${amountR.toLocaleString("id-ID")} Robux`, list: base, price: base, code, amount, discord: "WA " + wa, status: "pending", createdAt: Date.now() };
+      await store.setJSON("order:" + orderId, o); await store.pushList("orders", orderId);
+      const ne = orderEmbed(o, `🕐 Top up Robux — ${o.product}`, 0xf1c40f); ne.embeds[0].fields.push({ name: "Umur akun", value: age, inline: true }, { name: "WhatsApp", value: wa, inline: true });
+      ne.content = "Menunggu pembayaran. Cek GoPay Merchant, lalu konfirmasi di /admin → Pesanan."; await notifyDiscord(ne);
+      return send(res, 200, { orderId, pcode, token, qr: "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64"), amount, base, list: base, saleOff: 0, voucher: "", vOff: 0, code, expiresInMin: ORDER_MIN });
+    }
+
     if (M === "POST" && P === "/api/history") { // riwayat pembelian: pakai kode pembelian ATAU username Discord
       const b = await readBody(req, 2e3); const raw = pcodeKey(b.code), uname = nameKey(b.username);
       if (await store.hit("rl:hi:" + ip(req), 600) > 30) return send(res, 429, { error: "Terlalu banyak percobaan. Coba lagi nanti." });
@@ -322,7 +375,7 @@ module.exports = async (req, res) => {
       await releaseVoucher(o);
       const expired = o.status === "pending" && Date.now() - o.createdAt > ORDER_MIN * 60e3;
       const out = { status: expired ? "expired" : o.status, product: o.product, amount: o.amount || o.price, reviewed: !!o.reviewed };
-      out.pcode = o.pcode || ""; out.roblox = o.roblox || ""; out.groupId = o.groupId || "";
+      out.kind = o.kind || "asset"; out.pcode = o.pcode || ""; out.roblox = o.roblox || ""; out.groupId = o.groupId || "";
       return send(res, 200, out); // aset premium dikirim lewat DM Discord (lihat settings.contact), bukan unduhan
     }
 
@@ -413,6 +466,13 @@ module.exports = async (req, res) => {
         const i = qris.inspect(v); if (!i.ok) throw fail(i.error);
         await store.setJSON("paycfg", { qris: v });
         return send(res, 200, { configured: true, name: i.name, city: i.city, valid: true });
+      }
+      if (P === "/api/admin/robux" && M === "GET") return send(res, 200, await getRobux());
+      if (P === "/api/admin/robux" && M === "PUT") {
+        const b = await readBody(req, 1e3); const n = (v, lo, hi, nm) => { const x = Math.floor(Number(v)); if (!(x >= lo && x <= hi)) throw fail(`${nm} harus ${lo}–${hi}.`); return x; };
+        const c = { enabled: !!b.enabled, price: n(b.price, 1, 10000, "Harga per Robux"), stock: n(b.stock, 0, 1e9, "Stok"), min: n(b.min, 1, 1e6, "Minimal"), max: n(b.max, 1, 1e6, "Maksimal") };
+        if (c.min > c.max) throw fail("Minimal tidak boleh lebih besar dari maksimal.");
+        await store.setJSON("robux", c); return send(res, 200, c);
       }
       if (P === "/api/admin/webhook" && M === "GET") { const w = (await getPay()).webhook; return send(res, 200, { configured: !!w, env: !w && !!DISCORD_WEBHOOK, hint: w ? "…" + w.slice(-6) : "" }); }
       if (P === "/api/admin/webhook" && M === "PUT") { // URL webhook disimpan di server dan tidak pernah dikirim balik utuh
