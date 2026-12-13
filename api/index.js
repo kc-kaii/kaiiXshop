@@ -315,12 +315,12 @@ module.exports = async (req, res) => {
       if (!cfg.qris) return send(res, 503, { error: "Pembayaran belum diaktifkan admin. Hubungi admin di Discord." });
       if (!rx.enabled) return send(res, 503, { error: "Top up Robux sedang tutup." });
       const b = await readBody(req, 3e3);
-      const amountR = Math.floor(Number(b.amount)), wa = String(b.whatsapp || "").replace(/[^\d+]/g, "");
+      const amountR = Math.floor(Number(b.amount)), dc = str(b.discord, 40).replace(/^@/, "");
       const age = b.age === "18+" ? "18+" : b.age === "under18" ? "Di bawah 18" : "";
       if (!/^[A-Za-z0-9_]{3,20}$/.test(str(b.username, 40))) return send(res, 400, { error: "Username Roblox tidak valid." });
       if (!(amountR >= rx.min && amountR <= rx.max)) return send(res, 400, { error: `Jumlah Robux ${rx.min}–${rx.max}.` });
       if (amountR > rx.stock) return send(res, 409, { error: "Stok Robux tidak cukup." });
-      if (!/^(?:\+?62|0)8\d{7,12}$/.test(wa)) return send(res, 400, { error: "Nomor WhatsApp tidak valid (contoh 08123456789)." });
+      if (dc.length < 2) return send(res, 400, { error: "Isi username Discord kamu." });
       if (!age) return send(res, 400, { error: "Pilih umur akun Roblox." });
       if (await store.hit("rl:rc:" + ip(req), 600) > 20) return send(res, 429, { error: "Terlalu banyak permintaan. Coba lagi nanti." });
       const prof = await robloxProfile(str(b.username, 40)); if (!prof) return send(res, 404, { error: "Username Roblox tidak ditemukan." });
@@ -333,10 +333,10 @@ module.exports = async (req, res) => {
       const orderId = "RBX-" + Date.now() + "-" + crypto.randomBytes(3).toString("hex"), token = crypto.randomBytes(16).toString("hex");
       let pcode = ""; for (let i = 0; i < 8 && !pcode; i++) { const c = newPcode(); if (!(await store.getJSON("ocode:" + pcodeKey(c), null))) pcode = c; }
       if (!pcode) throw fail("Gagal membuat kode pembelian, coba lagi.", 503);
-      await store.setJSON("ocode:" + pcodeKey(pcode), orderId); await store.pushList("ou:" + nameKey(prof.name), orderId);
-      const o = { orderId, token, pcode, kind: "robux", robloxId: prof.id, roblox: prof.name, groupId: "", robux: amountR, age, whatsapp: wa, productId: "robux", product: `${amountR.toLocaleString("id-ID")} Robux`, list: base, price: base, code, amount, discord: "WA " + wa, status: "pending", createdAt: Date.now() };
+      await store.setJSON("ocode:" + pcodeKey(pcode), orderId); await store.pushList("ou:" + nameKey(prof.name), orderId); if (nameKey(dc) !== nameKey(prof.name)) await store.pushList("ou:" + nameKey(dc), orderId);
+      const o = { orderId, token, pcode, kind: "robux", robloxId: prof.id, roblox: prof.name, groupId: "", robux: amountR, age, productId: "robux", product: `${amountR.toLocaleString("id-ID")} Robux`, list: base, price: base, code, amount, discord: dc, status: "pending", createdAt: Date.now() };
       await store.setJSON("order:" + orderId, o); await store.pushList("orders", orderId);
-      const ne = orderEmbed(o, `🕐 Top up Robux — ${o.product}`, 0xf1c40f); ne.embeds[0].fields.push({ name: "Umur akun", value: age, inline: true }, { name: "WhatsApp", value: wa, inline: true });
+      const ne = orderEmbed(o, `🕐 Top up Robux — ${o.product}`, 0xf1c40f); ne.embeds[0].fields.push({ name: "Umur akun", value: age, inline: true });
       ne.content = "Menunggu pembayaran. Cek GoPay Merchant, lalu konfirmasi di /admin → Pesanan."; await notifyDiscord(ne);
       return send(res, 200, { orderId, pcode, token, qr: "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64"), amount, base, list: base, saleOff: 0, voucher: "", vOff: 0, code, expiresInMin: ORDER_MIN });
     }
