@@ -147,6 +147,11 @@ tr:last-child td{border-bottom:0}
           <div><input type="file" id="avFile" accept="image/png,image/jpeg,image/webp,image/gif"><div class="hint">PNG / JPG / WEBP, maks 5 MB. Disarankan persegi.</div>
           <button class="btn d hide" id="avDel" style="margin-top:8px">Hapus foto</button></div></div>
       </div>
+      <div class="card"><h3>DM setelah pembelian (aset premium)</h3>
+        <label>Link server Discord</label><input type="url" id="cServer" placeholder="https://discord.gg/...">
+        <label>Username Discord untuk di-DM pembeli</label><input type="text" id="cUser" maxlength="40" placeholder="kaii_ajaa">
+        <div class="hint">Tampil di layar setelah pembayaran lunas dan di halaman Riwayat.</div>
+      </div>
       <div class="card"><h3>Link</h3>
         <label>Server Discord</label><input type="url" id="lDiscord" placeholder="https://discord.gg/...">
         <label>YouTube</label><input type="url" id="lYoutube" placeholder="https://youtube.com/@...">
@@ -168,7 +173,7 @@ tr:last-child td{border-bottom:0}
 
     <!-- PESANAN -->
     <section id="t-orders" class="hide">
-      <h2>Pesanan</h2><p class="sub">200 pesanan terakhir. Saat uang masuk di GoPay Merchant, cocokkan <b>nominal</b> (ada kode unik di belakang) lalu klik <b>Konfirmasi lunas</b> — file langsung terkirim ke pembeli.</p>
+      <h2>Pesanan</h2><p class="sub">200 pesanan terakhir. Saat uang masuk di GoPay Merchant, cocokkan <b>nominal</b> (ada kode unik di belakang) lalu klik <b>Konfirmasi lunas</b>. Aset premium <b>tidak</b> terkirim otomatis: pembeli diarahkan DM Discord kamu membawa kode pembelian (KAII-…), lalu kirim asetnya manual sesuai lisensi (username / ID group Roblox) di kolom Lisensi.</p>
       <div class="card">
         <h3 style="margin-bottom:6px">QRIS toko (GoPay Merchant)</h3>
         <p class="sub" id="qrisState" style="margin-bottom:10px"></p>
@@ -177,7 +182,14 @@ tr:last-child td{border-bottom:0}
         <p class="sub" style="margin-top:8px">Cara dapat teksnya: buka QRIS statis dari aplikasi GoPay Merchant (menu QRIS → unduh/tampilkan), lalu baca QR-nya dengan pemindai QR apa pun (mis. kamera HP atau situs pembaca QR) dan salin teksnya ke sini. Kosongkan lalu simpan untuk menonaktifkan pembayaran.</p>
         <div style="margin-top:10px"><button class="btn p" id="qrisSave">Simpan QRIS</button></div>
       </div>
-      <div class="card" style="padding:6px 10px"><table><thead><tr><th>Waktu</th><th>ID</th><th>Produk</th><th>Discord</th><th>Bayar</th><th>Status</th><th></th></tr></thead><tbody id="orderRows"></tbody></table></div>
+      <div class="card">
+        <h3 style="margin-bottom:6px">Webhook Discord (notifikasi pembelian)</h3>
+        <p class="sub" id="hookState" style="margin-bottom:10px"></p>
+        <label>URL webhook</label><input type="url" id="hookUrl" placeholder="https://discord.com/api/webhooks/..." autocomplete="off" spellcheck="false">
+        <p class="sub" style="margin-top:8px">Discord → Pengaturan Channel → Integrasi → Webhook → Salin URL. Setiap pesanan baru dan pembayaran lunas dikirim ke channel itu berisi kode pembelian, produk, nominal, username Discord, dan lisensi Roblox. URL disimpan di server dan tidak tampil di toko. Kosongkan lalu simpan untuk mematikan.</p>
+        <div style="margin-top:10px;display:flex;gap:8px"><button class="btn p" id="hookSave">Simpan webhook</button><button class="btn" id="hookTest">Kirim tes</button></div>
+      </div>
+      <div class="card" style="padding:6px 10px"><table><thead><tr><th>Waktu</th><th>Kode</th><th>Produk</th><th>Discord</th><th>Lisensi</th><th>Bayar</th><th>Status</th><th></th></tr></thead><tbody id="orderRows"></tbody></table></div>
     </section>
 
     <!-- ULASAN -->
@@ -415,6 +427,7 @@ $("#pSave").onclick = async () => {
 function fillSettings() {
   $("#sName").value = S.storeName; $("#sTagline").value = S.tagline; $("#sHeroTitle").value = S.heroTitle; $("#sHeroAccent").value = S.heroAccent;
   $("#sHeroSub").value = S.heroSub; $("#sFooter").value = S.footer;
+  $("#cServer").value = S.contact?.server || ""; $("#cUser").value = S.contact?.user || "";
   $("#lDiscord").value = S.links.discord; $("#lYoutube").value = S.links.youtube; $("#lGroup").value = S.links.group; $("#lDonate").value = S.links.donate;
   setPrev($("#avPrev"), S.avatar); $("#avDel").classList.toggle("hide", !S.avatar);
   $("#presets").innerHTML = Object.entries(PRESETS).map(([k, p]) => `<div class="preset" data-p="${k}"><span class="sw"><i style="background:${p.bg}"></i><i style="background:${p.surface}"></i><i style="background:${p.accent}"></i></span>${p.n}</div>`).join("");
@@ -443,6 +456,7 @@ $("#avFile").onchange = async e => {
 document.querySelectorAll("[data-save]").forEach(b => b.onclick = async () => {
   const body = { storeName: $("#sName").value, tagline: $("#sTagline").value, heroTitle: $("#sHeroTitle").value, heroAccent: $("#sHeroAccent").value, heroSub: $("#sHeroSub").value,
     footer: $("#sFooter").value, avatar: S.avatar, theme: S.theme,
+    contact: { server: $("#cServer").value, user: $("#cUser").value },
     links: { discord: $("#lDiscord").value, youtube: $("#lYoutube").value, group: $("#lGroup").value, donate: $("#lDonate").value } };
   b.disabled = true;
   try { S = await api("PUT", "/api/admin/settings", body); fillSettings(); toast("Tersimpan ✓"); } catch (er) { toast(er.message); }
@@ -493,14 +507,15 @@ $("#voucherRows").onclick = async e => {
 
 const ORDER_MS = 30 * 60e3;
 async function loadOrders() {
-  const [list, pay] = await Promise.all([api("GET", "/api/admin/orders"), api("GET", "/api/admin/pay")]);
+  const [list, pay, hook] = await Promise.all([api("GET", "/api/admin/orders"), api("GET", "/api/admin/pay"), api("GET", "/api/admin/webhook")]);
+  $("#hookState").innerHTML = hook.configured ? `✅ Aktif (${esc(hook.hint)})` : hook.env ? "✅ Aktif lewat variabel DISCORD_WEBHOOK_URL di Vercel." : "⚠ Belum diisi — notifikasi pembelian ke Discord belum aktif.";
   $("#qrisState").innerHTML = pay.configured ? (pay.valid ? `✅ Aktif — merchant terbaca: <b>${esc(pay.name || "-")}</b> ${esc(pay.city)}. Pastikan nama ini cocok dengan toko GoPay Merchant-mu.` : "⚠ QRIS tersimpan tapi tidak valid, isi ulang.") : "⚠ Belum diisi — pembeli belum bisa membayar.";
   $("#orderRows").innerHTML = list.length ? list.map(o => {
     const late = o.status === "pending" && Date.now() - o.createdAt > ORDER_MS;
     const st = o.status === "paid" ? ["ok", "Lunas"] : late ? ["bad", "Kedaluwarsa"] : ["", "Menunggu"];
-    return `<tr><td>${new Date(o.createdAt).toLocaleString("id-ID")}</td><td style="font-size:12px">${esc(o.orderId)}</td><td>${esc(o.product)}</td><td>${esc(o.discord)}</td><td><b>${rp(o.amount || o.price)}</b></td>
+    return `<tr><td>${new Date(o.createdAt).toLocaleString("id-ID")}</td><td style="font-size:12px"><b>${esc(o.pcode || "—")}</b><br><span style="color:var(--m)">${esc(o.orderId)}</span></td><td>${esc(o.product)}</td><td>${esc(o.discord)}</td><td style="font-size:12px">${o.roblox ? "user: <b>" + esc(o.roblox) + "</b>" : ""}${o.roblox && o.groupId ? "<br>" : ""}${o.groupId ? "group: <b>" + esc(o.groupId) + "</b>" : ""}${!o.roblox && !o.groupId ? "—" : ""}</td><td><b>${rp(o.amount || o.price)}</b>${o.voucher ? `<br><span style="color:var(--m);font-size:12px">voucher ${esc(o.voucher)} −${rp(o.vOff || 0)}</span>` : ""}</td>
     <td><span class="tag ${st[0]}">${st[1]}</span></td><td>${o.status === "paid" ? "" : `<button class="btn p" data-confirm="${esc(o.orderId)}">Konfirmasi lunas</button>`}</td></tr>`;
-  }).join("") : `<tr><td colspan="7" class="empty">Belum ada pesanan.</td></tr>`;
+  }).join("") : `<tr><td colspan="8" class="empty">Belum ada pesanan.</td></tr>`;
 }
 async function loadReviews() {
   const list = await api("GET", "/api/admin/reviews");
@@ -515,9 +530,13 @@ $("#reviewRows").onclick = async e => {
 $("#qrisSave").onclick = async () => {
   try { const r = await api("PUT", "/api/admin/pay", { qris: $("#qrisText").value }); $("#qrisText").value = ""; toast(r.configured ? "QRIS disimpan" : "QRIS dinonaktifkan"); loadOrders(); } catch (e) { toast(e.message); }
 };
+$("#hookSave").onclick = async () => {
+  try { const r = await api("PUT", "/api/admin/webhook", { url: $("#hookUrl").value }); $("#hookUrl").value = ""; toast(r.configured ? "Webhook disimpan" : "Webhook dimatikan"); loadOrders(); } catch (e) { toast(e.message); }
+};
+$("#hookTest").onclick = async () => { try { await api("POST", "/api/admin/webhook/test"); toast("Tes terkirim ke Discord"); } catch (e) { toast(e.message); } };
 $("#orderRows").onclick = async e => {
   const b = e.target.closest("[data-confirm]"); if (!b) return;
-  if (!confirm("Pastikan uang sudah masuk di GoPay Merchant dengan nominal yang sama. Konfirmasi lunas dan kirim file ke pembeli?")) return;
+  if (!confirm("Pastikan uang sudah masuk di GoPay Merchant dengan nominal yang sama. Konfirmasi lunas? (Aset dikirim manual lewat DM Discord.)")) return;
   b.disabled = true;
   try { await api("POST", `/api/admin/orders/${encodeURIComponent(b.dataset.confirm)}/confirm`); toast("Pesanan dikonfirmasi"); loadOrders(); } catch (er) { toast(er.message); b.disabled = false; }
 };
