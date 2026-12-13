@@ -449,7 +449,7 @@ async function openTopup() {
     <div id="tuProf"></div>
     <label style="font-size:13px;font-weight:600">Jumlah Robux *</label><input class="inp" id="tuAmt" type="number" inputmode="numeric" min="${R.min}" max="${R.max}" placeholder="Minimal ${R.min} Robux">
     <div class="gate" style="display:flex;justify-content:space-between;align-items:center"><span>Total harga<br><span class="note">${rp(R.price)} / Robux</span></span><b id="tuTotal" style="font-size:22px;color:var(--ok)">Rp 0</b></div>
-    <label style="font-size:13px;font-weight:600">Nomor WhatsApp *</label><input class="inp" id="tuWa" placeholder="08xxxxxxxxxxxx" inputmode="tel" maxlength="16" value="${esc(localStorage.getItem("wa") || "")}">
+    <label style="font-size:13px;font-weight:600">Username Discord *</label><input class="inp" id="tuDc" placeholder="contoh: budi123" maxlength="40" autocomplete="off" value="${esc(localStorage.getItem("dc_name") || "")}">
     <div class="cta"><button class="btn pri lg" id="tuBuy" type="button" style="width:100%">Beli Sekarang</button></div></div></div>`;
   $("#modal").classList.add("open"); if (!R.enabled) return;
   let prof = null, seq = 0, timer = 0;
@@ -467,8 +467,8 @@ async function openTopup() {
   $("#tuBuy").onclick = () => {
     const n = total(); if (!prof) return toast("Username Roblox belum ditemukan");
     if (!(n >= R.min && n <= R.max)) return toast(`Jumlah Robux ${R.min}–${R.max}`);
-    if (!/^(?:\+?62|0)8\d{7,12}$/.test($("#tuWa").value.replace(/[^\d+]/g, ""))) return toast("Nomor WhatsApp tidak valid");
-    ageDialog(age => topupPay({ username: prof.name, amount: n, whatsapp: $("#tuWa").value, age }));
+    if ($("#tuDc").value.trim().length < 2) return toast("Isi username Discord dulu");
+    ageDialog(age => topupPay({ username: prof.name, amount: n, discord: $("#tuDc").value.trim(), age }));
   };
 }
 // pilihan umur akun (muncul saat klik Beli Sekarang)
@@ -487,7 +487,7 @@ async function topupPay(body) {
   try {
     const r = await fetch("/api/robux/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const d = await r.json(); if (!r.ok) throw new Error(d.error || "Gagal");
-    localStorage.setItem("rb_name", body.username); localStorage.setItem("wa", body.whatsapp);
+    localStorage.setItem("rb_name", body.username); localStorage.setItem("dc_name", body.discord);
     qrView($("#tuBox"), d);
   } catch (e) { btn.disabled = false; btn.textContent = "Beli Sekarang"; toast(e.message); }
 }
