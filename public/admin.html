@@ -95,6 +95,7 @@ tr:last-child td{border-bottom:0}
       <button data-t="products" class="on">Produk</button>
       <button data-t="appearance">Tampilan</button>
       <button data-t="links">Profil &amp; Link</button>
+      <button data-t="robux">Top Up Robux</button>
       <button data-t="vouchers">Voucher</button>
       <button data-t="orders">Pesanan</button>
       <button data-t="reviews">Ulasan</button>
@@ -160,6 +161,19 @@ tr:last-child td{border-bottom:0}
         <div class="hint">Kosongkan kalau tidak dipakai — tombolnya otomatis disembunyikan.</div>
       </div>
       <button class="btn p" data-save="settings">Simpan profil &amp; link</button>
+    </section>
+
+    <!-- TOP UP ROBUX -->
+    <section id="t-robux" class="hide">
+      <h2>Top Up Robux</h2><p class="sub">Harga per Robux dan stok kamu atur sendiri. Pembeli bayar QRIS, lalu pesanan masuk ke tab Pesanan (dan webhook Discord) — kirim Robux secara manual, lalu klik Konfirmasi lunas. Stok berkurang otomatis saat pesanan dikonfirmasi lunas.</p>
+      <div class="card">
+        <div class="chk"><input type="checkbox" id="rxOn"><span>Top up Robux aktif (tampil di toko)</span></div>
+        <div class="row3"><div><label>Harga per Robux (Rp)</label><input type="number" id="rxPrice" min="1" step="1"></div>
+          <div><label>Stok Robux</label><input type="number" id="rxStock" min="0" step="1"></div>
+          <div><label>Minimal / Maksimal beli</label><div style="display:flex;gap:8px"><input type="number" id="rxMin" min="1"><input type="number" id="rxMax" min="1"></div></div></div>
+        <div class="err" id="rxErr"></div>
+        <div style="margin-top:12px"><button class="btn p" id="rxSave">Simpan</button></div>
+      </div>
     </section>
 
     <!-- VOUCHER -->
@@ -328,7 +342,8 @@ async function boot() {
 $("#tabs").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
   document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
-  ["products", "appearance", "links", "vouchers", "orders", "reviews"].forEach(t => $("#t-" + t).classList.toggle("hide", t !== b.dataset.t));
+  ["products", "appearance", "links", "robux", "vouchers", "orders", "reviews"].forEach(t => $("#t-" + t).classList.toggle("hide", t !== b.dataset.t));
+  if (b.dataset.t === "robux") loadRobux();
   if (b.dataset.t === "vouchers") loadVouchers();
   if (b.dataset.t === "orders") loadOrders();
   if (b.dataset.t === "reviews") loadReviews();
@@ -464,6 +479,14 @@ document.querySelectorAll("[data-save]").forEach(b => b.onclick = async () => {
 });
 
 // ---------- pesanan ----------
+// ---------- top up robux ----------
+async function loadRobux() { const r = await api("GET", "/api/admin/robux"); $("#rxOn").checked = r.enabled; $("#rxPrice").value = r.price; $("#rxStock").value = r.stock; $("#rxMin").value = r.min; $("#rxMax").value = r.max; $("#rxErr").textContent = ""; }
+$("#rxSave").onclick = async () => {
+  $("#rxErr").textContent = "";
+  try { await api("PUT", "/api/admin/robux", { enabled: $("#rxOn").checked, price: $("#rxPrice").value, stock: $("#rxStock").value, min: $("#rxMin").value, max: $("#rxMax").value }); toast("Pengaturan Robux disimpan"); }
+  catch (e) { $("#rxErr").textContent = e.message; }
+};
+
 // ---------- voucher ----------
 let VOUCHERS = [];
 async function loadVouchers() {

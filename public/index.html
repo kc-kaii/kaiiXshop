@@ -170,7 +170,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between}
 
 <nav><div class="wrap">
   <a class="brand" href="#top"><span class="logo" id="logo">R</span><span id="brandName">STORE</span></a>
-  <div class="links"><a href="#catalog" data-go="paid">Premium</a><a href="#catalog" data-go="free">Gratis</a><a href="#how">Cara beli</a><a href="#community">Komunitas</a><a href="#riwayat" id="navHist">Riwayat</a></div>
+  <div class="links"><a href="#catalog" data-go="paid">Premium</a><a href="#catalog" data-go="free">Gratis</a><a href="#how">Cara beli</a><a href="#community">Komunitas</a><a href="#topup" id="navTopup">Top Up Robux</a><a href="#riwayat" id="navHist">Riwayat</a></div>
   <div class="nav-r"><a class="btn hide" id="navDonate" target="_blank" rel="noopener">Donasi</a><a class="btn pri hide" id="navDiscord" target="_blank" rel="noopener">Discord</a></div>
 </div></nav>
 
@@ -352,6 +352,18 @@ async function applyVoucher(p) { // hanya pratinjau; server menghitung ulang saa
   btn.disabled = false;
 }
 
+// tampilan QRIS + polling status (dipakai pembelian produk & top up Robux)
+function qrView(box, d) {
+  box.innerHTML = `<div style="text-align:center">
+      <img class="qr" src="${esc(d.qr)}" alt="QRIS">
+      <p style="font-weight:800;font-size:22px;margin-top:10px">${rp(d.amount)}</p>
+      <p class="note" style="font-size:13px">Harga ${rp(d.list)}${d.saleOff ? ` − diskon ${rp(d.saleOff)}` : ""}${d.vOff ? ` − voucher ${esc(d.voucher)} ${rp(d.vOff)}` : ""} + kode unik ${d.code}. Bayar <b>tepat</b> sesuai nominal ini agar pembayaranmu dikenali.</p>
+      <div class="gate" style="margin:12px 0;text-align:center">Kode pembelian kamu<br><b style="font-size:18px;letter-spacing:.06em;color:var(--text)">${esc(d.pcode)}</b><br><button class="btn" type="button" id="cpCode" style="margin-top:8px">Salin kode</button><br><span class="note">Simpan kode ini — dipakai untuk DM admin &amp; cek Riwayat.</span></div>
+      <p id="payState" class="note" style="font-size:14px">Scan dengan e-wallet / m-banking. Berlaku ${d.expiresInMin} menit.<br>⏳ Menunggu pembayaran dikonfirmasi admin… Halaman ini otomatis berubah setelah lunas, jangan ditutup.</p><div id="payDone"></div></div>`;
+  $("#cpCode").onclick = () => copyText(d.pcode);
+  clearInterval(pollTimer); pollTimer = setInterval(() => poll(d.orderId, d.token), 3000);
+}
+
 async function startPay(p) {
   const dc = $("#dcName").value.trim();
   if (dc.length < 2) return toast("Isi username Discord dulu");
@@ -362,14 +374,8 @@ async function startPay(p) {
   try {
     const r = await fetch("/api/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ productId: p.id, discord: dc, roblox: rb, groupId: rg, voucher: ($("#vCode")?.value || "").trim() }) });
     const d = await r.json(); if (!r.ok) throw new Error(d.error || "Gagal");
-    $("#payBox").innerHTML = `<div style="text-align:center">
-      <img class="qr" src="${esc(d.qr)}" alt="QRIS">
-      <p style="font-weight:800;font-size:22px;margin-top:10px">${rp(d.amount)}</p>
-      <p class="note" style="font-size:13px">Harga ${rp(d.list)}${d.saleOff ? ` − diskon ${rp(d.saleOff)}` : ""}${d.vOff ? ` − voucher ${esc(d.voucher)} ${rp(d.vOff)}` : ""} + kode unik ${d.code}. Bayar <b>tepat</b> sesuai nominal ini agar pembayaranmu dikenali.</p>
-      <div class="gate" style="margin:12px 0;text-align:center">Kode pembelian kamu<br><b style="font-size:18px;letter-spacing:.06em;color:var(--text)">${esc(d.pcode)}</b><br><button class="btn" type="button" id="cpCode" style="margin-top:8px">Salin kode</button><br><span class="note">Simpan kode ini — dipakai untuk DM admin &amp; cek Riwayat.</span></div>
-      <p id="payState" class="note" style="font-size:14px">Scan dengan e-wallet / m-banking. Berlaku ${d.expiresInMin} menit.<br>⏳ Menunggu pembayaran dikonfirmasi admin… Halaman ini otomatis berubah setelah lunas, jangan ditutup.</p><div id="payDone"></div></div>`;
-    $("#cpCode").onclick = () => copyText(d.pcode);
-    clearInterval(pollTimer); pollTimer = setInterval(() => poll(d.orderId, d.token), 3000);
+    qrView($("#payBox"), d);
+
   } catch (e) { btn.disabled = false; btn.textContent = "Bayar dengan QRIS"; toast(e.message); }
 }
 async function poll(id, t) {
@@ -378,7 +384,7 @@ async function poll(id, t) {
     const d = await (await fetch(`/api/order/${encodeURIComponent(id)}?t=${encodeURIComponent(t)}`)).json();
     if (d.status === "paid") {
       clearInterval(pollTimer); $("#payState").textContent = "✅ Pembayaran berhasil!";
-      $("#payDone").innerHTML = dmBox(d.pcode, d.product);
+      $("#payDone").innerHTML = dmBox(d.pcode, d.product, d.kind);
       if (!d.reviewed) $("#payDone").appendChild(ratingForm(id, t));
     } else if (d.status === "expired" || d.status === "failed") { clearInterval(pollTimer); $("#payState").textContent = "⌛ QRIS kedaluwarsa. Kalau kamu sudah bayar, kirim bukti + ID order " + id + " di Discord. Kalau belum, tutup lalu coba lagi."; }
   } catch {}
@@ -386,8 +392,9 @@ async function poll(id, t) {
 
 // ---------- pengiriman aset premium: DM Discord ----------
 function copyText(t) { (navigator.clipboard?.writeText(t) || Promise.reject()).then(() => toast("Tersalin: " + t), () => toast("Salin manual: " + t)); }
-function dmBox(pcode, product) {
+function dmBox(pcode, product, kind) {
   const c = ST?.contact || {};
+  if (kind === "robux") return `<div class="gate" style="margin-top:12px;text-align:left"><b style="color:var(--text)">✅ Lunas! Robux sedang diproses admin</b><p class="note" style="margin-top:6px">Pesanan besar bisa memakan waktu lebih dari 1 hari. Kalau ada kendala, DM <b>@${esc(c.user || "admin")}</b> dengan kode <b>${esc(pcode)}</b>.</p><div class="cta">${c.server ? `<a class="btn ok" href="${esc(c.server)}" target="_blank" rel="noopener">Buka server Discord</a>` : ""}<button class="btn" type="button" data-copy="${esc(pcode)}">Salin kode</button></div></div>`;
   return `<div class="gate" style="margin-top:12px;text-align:left"><b style="color:var(--text)">✅ Lunas! Ambil asetmu lewat DM Discord</b>
     <ol style="margin:8px 0 8px 18px;line-height:1.7">
       <li>Gabung server Discord kami${c.server ? `: <a href="${esc(c.server)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(c.server)}</a>` : ""}</li>
@@ -417,7 +424,7 @@ function openHistory() {
         return `<div class="gate" style="margin-bottom:10px;text-align:left"><b style="color:var(--text)">${esc(o.product)}</b> <span class="b ${s[1] === "ok" ? "sale" : ""}">${s[0]}</span><br>
           <span class="note">${esc(o.code)} · ${rp(o.amount)}${o.voucher ? " · voucher " + esc(o.voucher) : ""} · ${new Date(o.createdAt).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}</span>
           ${d.mode === "code" ? `<br><span class="note">Lisensi: ${o.roblox ? "user <b>" + esc(o.roblox) + "</b>" : ""}${o.roblox && o.groupId ? " · " : ""}${o.groupId ? "group <b>" + esc(o.groupId) + "</b>" : ""}</span>` : ""}
-          ${d.mode === "code" && o.status === "paid" ? dmBox(o.code, o.product) : ""}
+          ${d.mode === "code" && o.status === "paid" ? dmBox(o.code, o.product, o.kind) : ""}
           ${d.mode === "code" && o.status === "pending" ? `<br><span class="note">Selesaikan pembayaran dahulu. Admin akan mengonfirmasi setelah uang masuk.</span>` : ""}
           ${d.mode === "username" ? `<br><span class="note">Masukkan kode pembelian lengkap untuk melihat detail &amp; petunjuk pengambilan aset.</span>` : ""}</div>`; }).join("");
     } catch (e) { out.innerHTML = `<p class="vmsg bad">${esc(e.message)}</p>`; }
@@ -426,7 +433,64 @@ function openHistory() {
   $("#hGo").onclick = go; for (const i of ["#hCode", "#hUser"]) $(i).onkeydown = e => { if (e.key === "Enter") go(); };
 }
 $("#navHist").onclick = e => { e.preventDefault(); openHistory(); };
+$("#navTopup").onclick = e => { e.preventDefault(); openTopup(); };
 if (location.hash === "#riwayat") setTimeout(openHistory, 400);
+if (location.hash === "#topup") setTimeout(openTopup, 400);
+
+// ---------- Top Up Robux (stok & harga dari admin; cek profil Roblox otomatis) ----------
+async function openTopup() {
+  let R; try { R = await (await fetch("/api/robux")).json(); } catch { return toast("Gagal memuat data top up"); }
+  $("#sheet").innerHTML = `<button class="x" aria-label="Tutup">✕</button><div class="in"><span class="ck">Top Up</span><h3>Robux via Username</h3>
+    <p class="desc">Tanpa password. Cukup username Roblox (bukan display name).</p>
+    ${R.enabled ? `<p style="color:var(--ok);font-weight:700;margin:6px 0">Stok tersedia: ${Number(R.stock).toLocaleString("id-ID")} Robux</p>` : `<div class="gate">Top up Robux sedang tutup.</div>`}
+    <div id="tuBox" ${R.enabled ? "" : "hidden"}>
+    <div class="gate">Pesanan di atas 5.000 Robux bisa memakan waktu lebih dari 1 hari. Pembelian lebih dari 500 Robux per hari mengharuskan akun Age Check 18+ dan 2FA aktif.</div>
+    <label style="font-size:13px;font-weight:600">Username Roblox *</label><input class="inp" id="tuUser" placeholder="Masukkan username Roblox" maxlength="20" autocomplete="off" value="${esc(localStorage.getItem("rb_name") || "")}">
+    <div id="tuProf"></div>
+    <label style="font-size:13px;font-weight:600">Jumlah Robux *</label><input class="inp" id="tuAmt" type="number" inputmode="numeric" min="${R.min}" max="${R.max}" placeholder="Minimal ${R.min} Robux">
+    <div class="gate" style="display:flex;justify-content:space-between;align-items:center"><span>Total harga<br><span class="note">${rp(R.price)} / Robux</span></span><b id="tuTotal" style="font-size:22px;color:var(--ok)">Rp 0</b></div>
+    <label style="font-size:13px;font-weight:600">Nomor WhatsApp *</label><input class="inp" id="tuWa" placeholder="08xxxxxxxxxxxx" inputmode="tel" maxlength="16" value="${esc(localStorage.getItem("wa") || "")}">
+    <div class="cta"><button class="btn pri lg" id="tuBuy" type="button" style="width:100%">Beli Sekarang</button></div></div></div>`;
+  $("#modal").classList.add("open"); if (!R.enabled) return;
+  let prof = null, seq = 0, timer = 0;
+  const total = () => { const n = Math.floor(Number($("#tuAmt").value)) || 0; $("#tuTotal").textContent = rp(n * R.price); return n; };
+  const look = async () => {
+    const u = $("#tuUser").value.trim().replace(/^@/, ""), box = $("#tuProf"), my = ++seq; prof = null;
+    if (u.length < 3) { box.innerHTML = ""; return; }
+    box.innerHTML = `<p class="note">Mencari profil…</p>`;
+    try {
+      const r = await fetch("/api/roblox/user?username=" + encodeURIComponent(u)); const d = await r.json(); if (my !== seq) return; if (!r.ok) throw new Error(d.error);
+      prof = d; box.innerHTML = `<div class="gate" style="display:flex;align-items:center;gap:12px">${d.avatar ? `<img src="${esc(d.avatar)}" alt="" width="56" height="56" style="border-radius:10px">` : ""}<div style="flex:1"><b style="font-size:17px;color:var(--text)">${esc(d.name)}</b>${d.displayName !== d.name ? `<br><span class="note">${esc(d.displayName)}</span>` : ""}</div><span class="b sale">Ditemukan</span></div>`;
+    } catch (e) { if (my === seq) box.innerHTML = `<p class="vmsg bad">${esc(e.message || "Gagal")}</p>`; }
+  };
+  $("#tuUser").oninput = () => { clearTimeout(timer); timer = setTimeout(look, 500); }; $("#tuAmt").oninput = total; look();
+  $("#tuBuy").onclick = () => {
+    const n = total(); if (!prof) return toast("Username Roblox belum ditemukan");
+    if (!(n >= R.min && n <= R.max)) return toast(`Jumlah Robux ${R.min}–${R.max}`);
+    if (!/^(?:\+?62|0)8\d{7,12}$/.test($("#tuWa").value.replace(/[^\d+]/g, ""))) return toast("Nomor WhatsApp tidak valid");
+    ageDialog(age => topupPay({ username: prof.name, amount: n, whatsapp: $("#tuWa").value, age }));
+  };
+}
+// pilihan umur akun (muncul saat klik Beli Sekarang)
+function ageDialog(go) {
+  const w = document.createElement("div"); w.className = "modal open"; w.style.zIndex = 60;
+  w.innerHTML = `<div class="sheet" style="max-width:440px"><div class="in"><h3>Pengingat Penting</h3><p class="desc">Berapa umur akun Roblox kamu?</p>
+    <div class="cta" id="agePick"><button class="btn" type="button" data-a="18+" style="flex:1">18+</button><button class="btn" type="button" data-a="under18" style="flex:1">Di bawah 18</button></div>
+    <p class="note" style="margin:12px 0">⚠ Jangan klaim <b>Roblox Plus Trial</b>, karena dapat mengurangi batas transfer.</p>
+    <div class="cta"><button class="btn" type="button" id="ageNo" style="flex:1">Batal</button><button class="btn pri" type="button" id="ageGo" style="flex:1" disabled>Lanjut Beli</button></div></div></div>`;
+  document.body.appendChild(w); let a = "";
+  w.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { a = b.dataset.a; w.querySelectorAll("[data-a]").forEach(x => x.classList.toggle("pri", x === b)); w.querySelector("#ageGo").disabled = false; });
+  w.querySelector("#ageNo").onclick = () => w.remove(); w.querySelector("#ageGo").onclick = () => { w.remove(); go(a); };
+}
+async function topupPay(body) {
+  const btn = $("#tuBuy"); btn.disabled = true; btn.textContent = "Membuat QRIS…";
+  try {
+    const r = await fetch("/api/robux/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const d = await r.json(); if (!r.ok) throw new Error(d.error || "Gagal");
+    localStorage.setItem("rb_name", body.username); localStorage.setItem("wa", body.whatsapp);
+    qrView($("#tuBox"), d);
+  } catch (e) { btn.disabled = false; btn.textContent = "Beli Sekarang"; toast(e.message); }
+}
 
 // ---------- rating setelah lunas ----------
 function ratingForm(id, t) {
