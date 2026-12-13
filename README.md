@@ -26,7 +26,7 @@ Pastikan keduanya terhubung ke environment **Production**.
 | Nama | Isi |
 |---|---|
 | `ADMIN_PASSWORD` | password login /admin (panjang & unik) — **wajib** |
-| `DISCORD_WEBHOOK_URL` | opsional, notifikasi order ke channel admin |
+| `DISCORD_WEBHOOK_URL` | opsional (cadangan) — lebih mudah isi webhook di /admin → Pesanan |
 | `SESSION_SECRET` | opsional, string acak panjang untuk cookie admin |
 | `MAX_FILE_MB` | opsional, batas upload file (default 200) |
 
@@ -35,16 +35,20 @@ Setelah mengisi / menyambung storage → **Deployments → ⋯ → Redeploy**.
 ### 4. QRIS GoPay Merchant
 - Di aplikasi GoPay Merchant ambil **QRIS statis** tokomu, baca QR-nya dengan pemindai QR, salin teksnya (diawali `000201`).
 - Buka `/admin` → tab **Pesanan** → tempel di kotak "QRIS toko" → **Simpan**. Nama merchant yang terbaca tampil untuk dicek.
-- Isi `DISCORD_WEBHOOK_URL` agar tiap order baru masuk ke Discord-mu (berisi nominal + kode unik).
+- Di kartu **Webhook Discord** (tab Pesanan) tempel URL webhook channel-mu → **Simpan** → **Kirim tes**. Tiap pesanan baru & pembayaran lunas masuk ke Discord (kode KAII-…, produk, nominal, username Discord, lisensi Roblox).
 
-**Alur pembeli:** pilih produk → isi Discord → QRIS muncul dengan nominal `harga + kode unik (1–999)` → bayar → kamu dapat notifikasi uang masuk di GoPay Merchant → di admin → Pesanan klik **Konfirmasi lunas** → halaman pembeli otomatis menampilkan tombol download.
+**Alur pembeli:** pilih produk → isi Discord → QRIS muncul dengan nominal `harga + kode unik (1–999)` → bayar → kamu dapat notifikasi uang masuk di GoPay Merchant → di admin → Pesanan klik **Konfirmasi lunas** → halaman pembeli otomatis berubah menjadi petunjuk **DM Discord**.
+
+**Aset premium tidak diunduh dari web.** Pembeli wajib mengisi *username Roblox atau ID group* (lisensi) dan mendapat **kode pembelian** `KAII-XXXX-XXXX-XXXX`. Setelah lunas ia diarahkan bergabung ke server Discord dan DM username admin membawa kode itu; kamu kirim aset manual sesuai lisensi. Link server & username DM diatur di /admin → Profil & Link. Pembeli bisa cek status lewat menu **Riwayat** memakai kode pembelian (detail + petunjuk) atau username Discord (daftar saja, kode disamarkan).
+
+**Diskon & voucher:** diskon per produk (persen / nominal, tanggal berakhir opsional) diatur di form produk; kode voucher di tab **Voucher** (batas pakai, minimal belanja, tanggal berakhir, produk tertentu). Harga dihitung ulang di server saat checkout; hasil akhir minimal Rp 1.000.
 
 ### 5. Pakai
 Buka `https://DOMAIN-KAMU.vercel.app/admin` → login → isi produk, upload file, atur warna, profil, dan link.
 Panel admin menampilkan peringatan kuning bila ada bagian yang belum tersambung.
 
 ## Cara kerja file
-- File produk disimpan di Blob **private** (tidak punya URL publik). Pembeli hanya bisa mengunduh lewat order yang sudah lunas.
+- File produk disimpan di Blob **private** (tidak punya URL publik). Produk gratis diunduh lewat tombol di toko; aset premium dikirim manual lewat DM Discord (file di Blob untuk premium bersifat opsional, sebagai arsipmu).
 - Upload dari browser langsung ke Blob, jadi tidak terkena batas 4,5 MB fungsi Vercel.
 - Download dialirkan lewat fungsi (maks. 60 detik) — untuk file sangat besar, pecah jadi beberapa file / zip lebih kecil.
 
