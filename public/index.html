@@ -164,13 +164,53 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between}
 
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(100px);background:var(--surface);border:1px solid var(--border2);padding:11px 18px;border-radius:11px;font-weight:600;transition:.25s;z-index:99}
 .toast.show{transform:translateX(-50%) translateY(0)}
+/* sticky header: efek saat discroll */
+nav{transition:box-shadow .25s}
+nav.scrolled{box-shadow:0 10px 26px -18px rgba(0,0,0,.6)}
+
+/* dropdown menu navigasi */
+.drop{position:relative}
+.drop>a{display:flex;align-items:center;gap:5px;cursor:pointer}
+.drop .car{display:inline-block;width:0;height:0;border:4px solid transparent;border-top-color:currentColor;border-bottom:0;margin-top:2px;transition:transform .15s}
+.drop.open .car{transform:rotate(180deg)}
+.drop .menu{position:absolute;top:calc(100% + 10px);left:0;min-width:190px;background:var(--surface);border:1px solid var(--border2);border-radius:12px;padding:6px;box-shadow:0 24px 50px -20px rgba(0,0,0,.55);opacity:0;visibility:hidden;transform:translateY(-6px);transition:.15s;z-index:40}
+.drop:hover .menu,.drop.open .menu{opacity:1;visibility:visible;transform:translateY(0)}
+.drop .menu a{display:block;padding:9px 11px;border-radius:8px;font-size:14px;color:var(--text);font-weight:500}
+.drop .menu a:hover{background:var(--soft);color:var(--accent)}
+
+/* scroll reveal */
+.reveal{opacity:0;transform:translateY(22px);transition:opacity .6s cubic-bezier(.2,.7,.2,1),transform .6s cubic-bezier(.2,.7,.2,1)}
+.reveal.show{opacity:1;transform:translateY(0)}
+@media(prefers-reduced-motion:reduce){.reveal{transition:none;opacity:1;transform:none}}
+
+/* tilt kartu produk (digerakkan lewat JS, dimatikan bila prefers-reduced-motion) */
+.card{transform-style:preserve-3d;will-change:transform}
+
+/* umpan balik hover tambahan */
+.btn:active,.cat:active,.flag:active{transform:scale(.97)}
+.links a{position:relative}
+.links a::after{content:"";position:absolute;left:10px;right:10px;bottom:2px;height:2px;background:var(--accent);border-radius:2px;transform:scaleX(0);transform-origin:left;transition:transform .2s}
+.links a:hover::after{transform:scaleX(1)}
+.drop>a::after{display:none}
+
+/* tombol kembali ke atas */
+#backTop{position:fixed;right:22px;bottom:22px;width:46px;height:46px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-size:19px;font-weight:700;cursor:pointer;border:1px solid var(--border2);box-shadow:0 16px 36px -14px var(--accent);z-index:45;opacity:0;visibility:hidden;transform:translateY(14px);transition:opacity .25s,transform .25s,visibility .25s}
+#backTop.show{opacity:1;visibility:visible;transform:translateY(0)}
+#backTop:hover{filter:brightness(1.1)}
+@media(prefers-reduced-motion:reduce){#backTop{transition:opacity .25s,visibility .25s}}
 </style>
 </head>
 <body>
 
 <nav><div class="wrap">
   <a class="brand" href="#top"><span class="logo" id="logo">R</span><span id="brandName">STORE</span></a>
-  <div class="links"><a href="#catalog" data-go="paid">Premium</a><a href="#catalog" data-go="free">Gratis</a><a href="#how">Cara beli</a><a href="#community">Komunitas</a><a href="#topup" id="navTopup">Top Up Robux</a><a href="#riwayat" id="navHist">Riwayat</a></div>
+  <div class="links">
+    <div class="drop" id="navCatalog">
+      <a href="#catalog" id="catalogBtn">Katalog<i class="car"></i></a>
+      <div class="menu"><a href="#catalog" data-go="all">Semua produk</a><a href="#catalog" data-go="paid">Premium</a><a href="#catalog" data-go="free">Gratis</a></div>
+    </div>
+    <a href="#how">Cara beli</a><a href="#community">Komunitas</a><a href="#topup" id="navTopup">Top Up Robux</a><a href="#riwayat" id="navHist">Riwayat</a>
+  </div>
   <div class="nav-r"><a class="btn hide" id="navDonate" target="_blank" rel="noopener">Donasi</a><a class="btn pri hide" id="navDiscord" target="_blank" rel="noopener">Discord</a></div>
 </div></nav>
 
@@ -186,19 +226,19 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between}
   </div>
 
   <div class="stats">
-    <div class="stat"><b id="sTotal">0</b><span>Produk di katalog</span></div>
-    <div class="stat"><b id="sCats">0</b><span>Kategori</span></div>
-    <div class="stat"><b>QRIS</b><span>Bayar QRIS, aset dikirim lewat DM Discord</span></div>
-    <div class="stat"><b id="sFree">0</b><span>Produk gratis</span></div>
+    <div class="stat reveal"><b id="sTotal">0</b><span>Produk di katalog</span></div>
+    <div class="stat reveal"><b id="sCats">0</b><span>Kategori</span></div>
+    <div class="stat reveal"><b>QRIS</b><span>Bayar QRIS, aset dikirim lewat DM Discord</span></div>
+    <div class="stat reveal"><b id="sFree">0</b><span>Produk gratis</span></div>
   </div>
 
   <section id="categories" class="hide">
-    <div class="eyebrow">Kategori</div><h2 class="sec-h">Cari sesuai kebutuhan.</h2><p class="sec-p">Pilih kategori untuk menyaring katalog.</p>
+    <div class="eyebrow">Kategori</div><h2 class="sec-h reveal">Cari sesuai kebutuhan.</h2><p class="sec-p">Pilih kategori untuk menyaring katalog.</p>
     <div class="cats" id="cats"></div>
   </section>
 
   <section id="catalog">
-    <div class="eyebrow">Katalog</div><h2 class="sec-h">Semua produk.</h2>
+    <div class="eyebrow">Katalog</div><h2 class="sec-h reveal">Semua produk.</h2>
     <div class="toolbar">
       <div class="seg" id="seg"><button class="on" data-type="all">Semua</button><button data-type="paid">Premium</button><button data-type="free">Gratis</button></div>
       <input class="search" id="q" placeholder="Cari produk…">
@@ -208,21 +248,21 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between}
   </section>
 
   <section id="reviews" class="hide">
-    <div class="eyebrow">Rating pelanggan</div><h2 class="sec-h">Kata pembeli.</h2><p class="sec-p" id="rvSum"></p>
+    <div class="eyebrow">Rating pelanggan</div><h2 class="sec-h reveal">Kata pembeli.</h2><p class="sec-p" id="rvSum"></p>
     <div class="rv-wrap"><div class="rv-track" id="rvTrack"></div></div>
   </section>
 
   <section id="how">
-    <div class="eyebrow">Cara beli</div><h2 class="sec-h">Tiga langkah, selesai.</h2><p class="sec-p">&nbsp;</p>
+    <div class="eyebrow">Cara beli</div><h2 class="sec-h reveal">Tiga langkah, selesai.</h2><p class="sec-p">&nbsp;</p>
     <div class="how">
-      <div><span class="n">01</span><b>Pilih produk</b><span>Buka detail untuk melihat fitur lengkap.</span></div>
-      <div><span class="n">02</span><b>Bayar QRIS / subscribe</b><span>Scan QRIS dengan GoPay, OVO, Dana, ShopeePay, atau m-banking. Produk gratis cukup subscribe.</span></div>
-      <div><span class="n">03</span><b>DM Discord &amp; pakai</b><span>Setelah lunas, kirim kode pembelian <b>KAII-…</b> lewat DM Discord. Aset premium dikirim langsung oleh admin.</span></div>
+      <div class="reveal"><span class="n">01</span><b>Pilih produk</b><span>Buka detail untuk melihat fitur lengkap.</span></div>
+      <div class="reveal"><span class="n">02</span><b>Bayar QRIS / subscribe</b><span>Scan QRIS dengan GoPay, OVO, Dana, ShopeePay, atau m-banking. Produk gratis cukup subscribe.</span></div>
+      <div class="reveal"><span class="n">03</span><b>DM Discord &amp; pakai</b><span>Setelah lunas, kirim kode pembelian <b>KAII-…</b> lewat DM Discord. Aset premium dikirim langsung oleh admin.</span></div>
     </div>
   </section>
 
   <section id="community" class="hide">
-    <div class="eyebrow">Komunitas</div><h2 class="sec-h">Gabung dan ikuti update.</h2><p class="sec-p">&nbsp;</p>
+    <div class="eyebrow">Komunitas</div><h2 class="sec-h reveal">Gabung dan ikuti update.</h2><p class="sec-p">&nbsp;</p>
     <div class="com" id="com"></div>
   </section>
 </main>
@@ -231,6 +271,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between}
 
 <div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
+<button id="backTop" type="button" aria-label="Kembali ke atas">↑</button>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -263,7 +304,8 @@ function applySettings() {
   setLink("#navDiscord", L.discord); setLink("#navDonate", L.donate);
   const items = [["DISCORD", "Server Discord", "Info update, support, dan beli manual.", L.discord], ["YOUTUBE", "Channel YouTube", "Tutorial pemakaian tiap sistem.", L.youtube],
     ["KOMUNITAS ROBLOX", "Grup Roblox", "Ikuti komunitas untuk perk dan pengumuman.", L.group], ["DONASI", "Dukung kami", "Dukunganmu membuat update terus jalan.", L.donate]].filter(x => x[3]);
-  $("#com").innerHTML = items.map(x => `<a href="${esc(x[3])}" target="_blank" rel="noopener"><small>${x[0]}</small><b>${x[1]}</b><span>${x[2]}</span></a>`).join("");
+  $("#com").innerHTML = items.map(x => `<a class="reveal" href="${esc(x[3])}" target="_blank" rel="noopener"><small>${x[0]}</small><b>${x[1]}</b><span>${x[2]}</span></a>`).join("");
+  observeReveal($("#com"));
   $("#community").classList.toggle("hide", !items.length);
 }
 
@@ -277,17 +319,19 @@ function initProducts() {
 }
 function renderCats(cats) {
   $("#categories").classList.toggle("hide", cats.length < 2);
-  $("#cats").innerHTML = cats.map(c => `<button class="cat ${c === cat ? "on" : ""}" data-cat="${esc(c)}"><b>${esc(c)}</b><small>${PRODUCTS.filter(p => p.cat === c).length} produk</small></button>`).join("");
+  $("#cats").innerHTML = cats.map(c => `<button class="cat reveal ${c === cat ? "on" : ""}" data-cat="${esc(c)}"><b>${esc(c)}</b><small>${PRODUCTS.filter(p => p.cat === c).length} produk</small></button>`).join("");
+  observeReveal($("#cats"));
 }
 function render() {
   const list = PRODUCTS.filter(p => (type === "all" || p.type === type) && (cat === "Semua" || p.cat === cat) && (p.name + p.short + p.cat).toLowerCase().includes(query.toLowerCase()));
   $("#grid").innerHTML = list.map(p => `
-    <article class="card" data-id="${esc(p.id)}">
+    <article class="card reveal tilt" data-id="${esc(p.id)}">
       <div class="cover" ${cover(p)}><div class="badges"><span class="b ${p.type === "free" ? "free" : ""}">${p.type === "paid" ? "PREMIUM" : "GRATIS"}</span>${p.isNew ? '<span class="b new">NEW</span>' : ""}${p.saleLabel ? `<span class="b sale">${esc(p.saleLabel)}</span>` : ""}</div>${coverInner(p)}</div>
       <div class="body"><span class="ck">${esc(p.cat)}</span><h3>${esc(p.name)}</h3><p>${esc(p.short)}</p>
         <div class="foot"><span class="${p.type === "free" ? "free-t" : ""}">${p.type === "paid" ? priceHTML(p.price, p.finalPrice) : "Gratis"}</span><span class="go">Detail →</span></div></div>
     </article>`).join("");
   $("#empty").classList.toggle("hide", list.length > 0);
+  observeReveal($("#grid")); enableTilt($("#grid"));
 }
 
 function openModal(id) {
@@ -530,6 +574,43 @@ async function loadReviews() {
   } catch {}
 }
 
+
+// ---------- sticky header (efek scroll), tombol kembali ke atas ----------
+const navEl = document.querySelector("nav"), backTopBtn = $("#backTop");
+addEventListener("scroll", () => {
+  navEl.classList.toggle("scrolled", scrollY > 6);
+  backTopBtn.classList.toggle("show", scrollY > 480);
+}, { passive: true });
+backTopBtn.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+
+// ---------- dropdown menu navigasi "Katalog" ----------
+const navCatalog = $("#navCatalog");
+if (navCatalog) {
+  $("#catalogBtn").addEventListener("click", e => { e.preventDefault(); navCatalog.classList.toggle("open"); });
+  navCatalog.querySelectorAll(".menu a").forEach(a => a.addEventListener("click", () => navCatalog.classList.remove("open")));
+  document.addEventListener("click", e => { if (!navCatalog.contains(e.target)) navCatalog.classList.remove("open"); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") navCatalog.classList.remove("open"); });
+}
+
+// ---------- scroll reveal: elemen ".reveal" muncul pelan saat masuk layar ----------
+const REDUCE_MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const revealObs = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("show"); revealObs.unobserve(e.target); } }), { threshold: .12, rootMargin: "0px 0px -60px 0px" });
+function observeReveal(root = document) { (root || document).querySelectorAll(".reveal:not(.show)").forEach(el => revealObs.observe(el)); }
+
+// ---------- tilt 3D pada kartu produk (dimatikan bila prefers-reduced-motion atau tanpa mouse presisi) ----------
+const TILT_OK = matchMedia("(pointer: fine)").matches && !REDUCE_MOTION;
+function enableTilt(root) {
+  if (!TILT_OK || !root) return;
+  root.querySelectorAll(".tilt").forEach(el => {
+    if (el._tiltBound) return; el._tiltBound = true;
+    el.addEventListener("mousemove", e => {
+      const r = el.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+      el.style.transform = `perspective(700px) rotateX(${(-y * 7).toFixed(2)}deg) rotateY(${(x * 7).toFixed(2)}deg) translateY(-3px)`;
+    });
+    el.addEventListener("mouseleave", () => { el.style.transform = ""; });
+  });
+}
+
 document.addEventListener("click", e => {
   const c = e.target.closest("[data-id]"); if (c) return openModal(c.dataset.id);
   if (e.target.closest(".x") || e.target === $("#modal")) return closeModal();
@@ -544,7 +625,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal()
 $("#q").addEventListener("input", e => { query = e.target.value; render(); });
 
 Promise.all([fetch("/api/settings").then(r => r.json()), fetch("/api/products").then(r => r.json())])
-  .then(([s, p]) => { ST = s; PRODUCTS = p; applySettings(); initProducts(); loadReviews(); })
+  .then(([s, p]) => { ST = s; PRODUCTS = p; applySettings(); initProducts(); loadReviews(); observeReveal(); })
   .catch(() => { $("#empty").classList.remove("hide"); $("#empty").textContent = "Gagal memuat data. Jalankan lewat: node server.js"; });
 </script>
 </body>
