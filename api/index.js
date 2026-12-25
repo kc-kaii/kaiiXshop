@@ -61,7 +61,7 @@ async function markPaid(o, via) {
   if (o.voucherReleased) { await store.add("vuse:" + o.voucher, 1); o.voucherReleased = false; } // dikonfirmasi telat: pakai kembali jatah voucher
   o.status = "paid"; o.paidAt = Date.now(); o.via = via;
   await store.setJSON("order:" + o.orderId, o);
-  if (o.kind === "robux") { const rc = await store.getJSON("robux", {}); rc.stock = Math.max(0, (Number(rc.stock) || 0) - o.robux); await store.setJSON("robux", rc); } // stok berkurang saat lunas
+  if (o.kind === "robux") { const left = await store.add("robux:stock", -o.robux); if (left < 0) await store.add("robux:stock", -left); } // stok berkurang atomik saat lunas; tidak pernah negatif
   const e = orderEmbed(o, `✅ LUNAS — ${o.product}`, 0x2ecc71); e.content = `Kirim aset ke **${o.discord}** lewat DM. Lisensi: ${o.roblox ? "user " + o.roblox : ""}${o.roblox && o.groupId ? " / " : ""}${o.groupId ? "group " + o.groupId : ""}`;
   await notifyDiscord(e);
   return true;
@@ -116,7 +116,8 @@ function cleanVoucher(b) {
 const getPay = async () => { const c = await store.getJSON("paycfg", {}); return { qris: c.qris || "", webhook: c.webhook || "" }; };
 // ---------- Top Up Robux ----------
 const getRobux = async () => { const c = await store.getJSON("robux", {}); const n = (v, d, lo, hi) => Math.min(hi, Math.max(lo, Math.floor(Number(v)) || d));
-  return { enabled: !!c.enabled, price: n(c.price, 132, 1, 10000), stock: n(c.stock, 0, 0, 1e9), min: n(c.min, 10, 1, 1e6), max: n(c.max, 5000, 1, 1e6) }; };
+  const stock = Math.max(0, await store.add("robux:stock", 0)); // dibaca lewat penghitung atomik, bukan field JSON
+  return { enabled: !!c.enabled, price: n(c.price, 132, 1, 10000), stock, min: n(c.min, 10, 1, 1e6), max: n(c.max, 5000, 1, 1e6) }; };
 async function robloxProfile(name) { // users.roblox.com + thumbnails.roblox.com (publik, tanpa login)
   try {
     const r = await fetch("https://users.roblox.com/v1/usernames/users", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usernames: [name], excludeBannedUsers: true }), signal: AbortSignal.timeout(6000) });
@@ -470,9 +471,11 @@ module.exports = async (req, res) => {
       if (P === "/api/admin/robux" && M === "GET") return send(res, 200, await getRobux());
       if (P === "/api/admin/robux" && M === "PUT") {
         const b = await readBody(req, 1e3); const n = (v, lo, hi, nm) => { const x = Math.floor(Number(v)); if (!(x >= lo && x <= hi)) throw fail(`${nm} harus ${lo}–${hi}.`); return x; };
-        const c = { enabled: !!b.enabled, price: n(b.price, 1, 10000, "Harga per Robux"), stock: n(b.stock, 0, 1e9, "Stok"), min: n(b.min, 1, 1e6, "Minimal"), max: n(b.max, 1, 1e6, "Maksimal") };
+        const stock = n(b.stock, 0, 1e9, "Stok");
+        const c = { enabled: !!b.enabled, price: n(b.price, 1, 10000, "Harga per Robux"), min: n(b.min, 1, 1e6, "Minimal"), max: n(b.max, 1, 1e6, "Maksimal") };
         if (c.min > c.max) throw fail("Minimal tidak boleh lebih besar dari maksimal.");
-        await store.setJSON("robux", c); return send(res, 200, c);
+        await store.setJSON("robux", c); await store.setNum("robux:stock", stock); // stok disetel mutlak, terpisah dari field lain
+        return send(res, 200, { ...c, stock });
       }
       if (P === "/api/admin/webhook" && M === "GET") { const w = (await getPay()).webhook; return send(res, 200, { configured: !!w, env: !w && !!DISCORD_WEBHOOK, hint: w ? "…" + w.slice(-6) : "" }); }
       if (P === "/api/admin/webhook" && M === "PUT") { // URL webhook disimpan di server dan tidak pernah dikirim balik utuh
