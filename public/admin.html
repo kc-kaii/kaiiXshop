@@ -73,6 +73,33 @@ tr:last-child td{border-bottom:0}
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(90px);background:#22222d;border:1px solid var(--line);padding:11px 18px;border-radius:10px;font-weight:600;transition:.25s;z-index:99}
 .toast.show{transform:translateX(-50%) translateY(0)}
 .empty{text-align:center;color:var(--m);padding:30px}
+/* RINGKASAN (overview) */
+.glass{background:linear-gradient(160deg,color-mix(in srgb,var(--s) 90%,var(--a) 10%),var(--s));position:relative;overflow:hidden}
+.glass::before{content:"";position:absolute;top:-60px;right:-60px;width:170px;height:170px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--a) 30%,transparent),transparent 70%);pointer-events:none}
+.stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px}
+.stat-card{display:flex;flex-direction:column;gap:10px}
+.stat-ic{width:38px;height:38px;border-radius:11px;background:color-mix(in srgb,var(--a) 20%,transparent);display:grid;place-items:center;font-size:18px;position:relative;z-index:1}
+.stat-card b{font-size:24px;letter-spacing:-.01em;position:relative;z-index:1}
+.stat-card span{font-size:12px;color:var(--m);position:relative;z-index:1}
+.dash-row{display:grid;grid-template-columns:1.1fr 1fr;gap:16px}
+@media(max-width:760px){.stat-grid{grid-template-columns:1fr 1fr}.dash-row{grid-template-columns:1fr}}
+.toplist{display:flex;flex-direction:column;gap:14px;position:relative;z-index:1}
+.toplist li{list-style:none;display:flex;align-items:center;gap:12px}
+.toplist .thumb{width:40px;height:40px;border-radius:10px;flex:none}
+.toplist .tp-b{flex:1;min-width:0}
+.toplist .tp-b>div:first-child{display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:600}
+.toplist .tp-b small{color:var(--m)}
+.toplist .bar2{height:6px;border-radius:9px;background:var(--bg);overflow:hidden;margin-top:6px}
+.toplist .bar2 i{display:block;height:100%;background:var(--a);border-radius:9px}
+.act{display:flex;flex-direction:column;gap:14px;position:relative;z-index:1}
+.act li{list-style:none;display:flex;gap:10px;align-items:flex-start;font-size:13px}
+.act .dot{width:8px;height:8px;border-radius:50%;margin-top:6px;flex:none;background:var(--m)}
+.act .dot.ok{background:var(--ok)}.act .dot.bad{background:var(--bad)}
+.act small{display:block;color:var(--m);margin-top:2px}
+.chartbar{display:flex;align-items:flex-end;gap:10px;height:130px;margin-top:10px;position:relative;z-index:1}
+.chartbar .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end}
+.chartbar .col i{display:block;width:100%;border-radius:7px 7px 0 0;background:linear-gradient(180deg,var(--a),color-mix(in srgb,var(--a) 40%,transparent));min-height:3px}
+.chartbar .col span{font-size:10px;color:var(--m)}
 </style>
 </head>
 <body>
@@ -92,7 +119,8 @@ tr:last-child td{border-bottom:0}
   <header><div class="wrap">
     <b>⚙ Admin</b>
     <div class="tabs" id="tabs">
-      <button data-t="products" class="on">Produk</button>
+      <button data-t="dash" class="on">Ringkasan</button>
+      <button data-t="products">Produk</button>
       <button data-t="appearance">Tampilan</button>
       <button data-t="links">Profil &amp; Link</button>
       <button data-t="robux">Top Up Robux</button>
@@ -108,8 +136,24 @@ tr:last-child td{border-bottom:0}
   <main class="wrap">
     <div id="warn"></div>
 
+    <!-- RINGKASAN -->
+    <section id="t-dash">
+      <h2>Ringkasan</h2><p class="sub">Gambaran singkat performa toko kamu.</p>
+      <div class="stat-grid">
+        <div class="card glass stat-card"><div class="stat-ic">💰</div><b id="dRevenue">Rp 0</b><span>Pendapatan (semua lunas)</span></div>
+        <div class="card glass stat-card"><div class="stat-ic">🧾</div><b id="dPaid">0</b><span>Pesanan lunas</span></div>
+        <div class="card glass stat-card"><div class="stat-ic">⏳</div><b id="dPending">0</b><span>Menunggu pembayaran</span></div>
+        <div class="card glass stat-card"><div class="stat-ic">📦</div><b id="dProducts">0</b><span>Produk tayang</span></div>
+      </div>
+      <div class="dash-row">
+        <div class="card glass"><h3>Pendapatan 7 hari terakhir</h3><div class="chartbar" id="dChart"></div></div>
+        <div class="card glass"><h3>Produk terlaris</h3><ul class="toplist" id="dTop"></ul></div>
+      </div>
+      <div class="card glass" style="margin-top:18px"><h3>Aktivitas terbaru</h3><ul class="act" id="dAct"></ul></div>
+    </section>
+
     <!-- PRODUK -->
-    <section id="t-products">
+    <section id="t-products" class="hide">
       <div style="display:flex;align-items:end;gap:12px;margin-bottom:16px">
         <div><h2>Produk</h2><p class="sub" style="margin:0">Upload file free &amp; paid, atur harga, deskripsi, dan foto sampul.</p></div>
         <span class="sp"></span><button class="btn p" id="addProd">+ Produk baru</button>
@@ -335,14 +379,15 @@ async function boot() {
   if (!d.pay.configured) warns.push("QRIS toko belum diisi. Buka tab <b>Pesanan</b> → isi QRIS GoPay Merchant-mu agar pembeli bisa membayar.");
   $("#warn").innerHTML = warns.map(w => `<div class="card" style="border-color:#6b5a1f;color:#f5c94a;padding:14px 18px">⚠ ${w}</div>`).join("");
   window.LIMITS = d.limits; window.INFRA = d.infra;
-  renderProducts(); fillSettings();
+  renderProducts(); fillSettings(); loadDash();
 }
 
 // ---------- tab ----------
 $("#tabs").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
   document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
-  ["products", "appearance", "links", "robux", "vouchers", "orders", "reviews"].forEach(t => $("#t-" + t).classList.toggle("hide", t !== b.dataset.t));
+  ["dash", "products", "appearance", "links", "robux", "vouchers", "orders", "reviews"].forEach(t => $("#t-" + t).classList.toggle("hide", t !== b.dataset.t));
+  if (b.dataset.t === "dash") loadDash();
   if (b.dataset.t === "robux") loadRobux();
   if (b.dataset.t === "vouchers") loadVouchers();
   if (b.dataset.t === "orders") loadOrders();
@@ -528,6 +573,47 @@ $("#voucherRows").onclick = async e => {
   if (del && confirm(`Hapus voucher ${del.dataset.vdel}? Pesanan lama tidak terpengaruh.`)) { try { await api("DELETE", "/api/admin/vouchers/" + encodeURIComponent(del.dataset.vdel)); toast("Voucher dihapus"); loadVouchers(); } catch (er) { toast(er.message); } }
 };
 
+
+// ---------- ringkasan (dashboard) ----------
+const DAY_MS = 86400000;
+function dashIcon(st, late) { return st === "paid" ? "ok" : late ? "bad" : ""; }
+async function loadDash() {
+  let orders = [], robux = null;
+  try { [orders, robux] = await Promise.all([api("GET", "/api/admin/orders"), api("GET", "/api/admin/robux").catch(() => null)]); } catch { orders = []; }
+  const paid = orders.filter(o => o.status === "paid");
+  const now = Date.now();
+  const pending = orders.filter(o => o.status === "pending" && now - o.createdAt <= ORDER_MS);
+  const revenue = paid.reduce((s, o) => s + (o.amount || o.price || 0), 0);
+  $("#dRevenue").textContent = rp(revenue);
+  $("#dPaid").textContent = paid.length;
+  $("#dPending").textContent = pending.length;
+  $("#dProducts").textContent = PRODUCTS.filter(p => p.published !== false).length + (robux?.enabled ? " + Robux" : "");
+
+  // grafik pendapatan 7 hari terakhir
+  const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(now - (6 - i) * DAY_MS); d.setHours(0, 0, 0, 0); return d.getTime(); });
+  const totals = days.map(d0 => paid.filter(o => o.createdAt >= d0 && o.createdAt < d0 + DAY_MS).reduce((s, o) => s + (o.amount || o.price || 0), 0));
+  const max = Math.max(1, ...totals);
+  $("#dChart").innerHTML = days.map((d0, i) => `<div class="col"><i style="height:${Math.max(3, Math.round(totals[i] / max * 100))}%" title="${rp(totals[i])}"></i><span>${new Date(d0).toLocaleDateString("id-ID", { weekday: "short" })}</span></div>`).join("");
+
+  // produk terlaris berdasarkan jumlah pesanan lunas
+  const byProduct = {};
+  for (const o of paid) byProduct[o.product] = (byProduct[o.product] || 0) + 1;
+  const top = Object.entries(byProduct).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const topMax = Math.max(1, ...top.map(x => x[1]));
+  $("#dTop").innerHTML = top.length ? top.map(([name, n]) => {
+    const p = PRODUCTS.find(x => x.name === name);
+    return `<li><div class="thumb" style="${p?.cover ? `background-image:url(/api/img/${esc(p.cover)})` : "background:var(--s2)"}">${p?.cover ? "" : esc(p?.emoji || "📦")}</div>
+      <div class="tp-b"><div><span>${esc(name)}</span><small>${n} terjual</small></div><div class="bar2"><i style="width:${Math.round(n / topMax * 100)}%"></i></div></div></li>`;
+  }).join("") : '<li style="color:var(--m)">Belum ada penjualan.</li>';
+
+  // aktivitas terbaru
+  const recent = [...orders].sort((a, b) => b.createdAt - a.createdAt).slice(0, 8);
+  $("#dAct").innerHTML = recent.length ? recent.map(o => {
+    const late = o.status === "pending" && now - o.createdAt > ORDER_MS;
+    const label = o.status === "paid" ? "Lunas" : late ? "Kedaluwarsa" : "Menunggu pembayaran";
+    return `<li><span class="dot ${dashIcon(o.status, late)}"></span><div><b>${esc(o.product)}</b> — ${rp(o.amount || o.price)}<small>${esc(o.discord)} · ${label} · ${new Date(o.createdAt).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}</small></div></li>`;
+  }).join("") : '<li style="color:var(--m)">Belum ada aktivitas.</li>';
+}
 const ORDER_MS = 30 * 60e3;
 async function loadOrders() {
   const [list, pay, hook] = await Promise.all([api("GET", "/api/admin/orders"), api("GET", "/api/admin/pay"), api("GET", "/api/admin/webhook")]);
